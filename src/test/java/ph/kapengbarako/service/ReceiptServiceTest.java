@@ -1,0 +1,72 @@
+package ph.kapengbarako.service;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.when;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import ph.kapengbarako.entity.OrderItem;
+import ph.kapengbarako.entity.ShopOrder;
+import ph.kapengbarako.repository.OrderRepository;
+import ph.kapengbarako.repository.OwnerProfileRepository;
+import ph.kapengbarako.repository.PaymentRepository;
+
+@ExtendWith(MockitoExtension.class)
+class ReceiptServiceTest {
+    @Mock OrderRepository orders;
+    @Mock PaymentRepository payments;
+    @Mock OwnerProfileRepository profiles;
+
+    @Test void createsDownloadablePdfForPaidReceipt() throws Exception {
+        var order = new ShopOrder("KB-TEST-1", "Ana", "COMPLETED", "CASH", "PAID", new BigDecimal("151.00"),
+            new BigDecimal("200.00"), new BigDecimal("49.00"), Instant.parse("2026-12-05T04:00:00Z"));
+        order.addItem(new OrderItem(1L, "Kapeng Barako", new BigDecimal("75.50"), 2, new BigDecimal("151.00")));
+        when(orders.findByOrderNumber("KB-TEST-1")).thenReturn(Optional.of(order));
+        when(payments.findByOrder_OrderNumber("KB-TEST-1")).thenReturn(Optional.empty());
+        when(profiles.findById(1L)).thenReturn(Optional.empty());
+        var service = new ReceiptService(orders, payments, profiles,
+            Clock.fixed(Instant.parse("2026-12-05T04:00:00Z"), ZoneId.of("Asia/Manila")));
+
+        byte[] pdf = service.createPdf("KB-TEST-1");
+        String signature = new String(pdf, 0, 5, java.nio.charset.StandardCharsets.US_ASCII);
+        assertTrue(signature.startsWith("%PDF-"));
+        try (var document = org.apache.pdfbox.Loader.loadPDF(pdf)) {
+            String text = new org.apache.pdfbox.text.PDFTextStripper().getText(document);
+            assertTrue(text.contains("Kapeng Barako"));
+            assertTrue(text.contains("05 Dec 2026, 12:00 PM PHT"));
+            assertTrue(text.contains("PHP 151.00"));
+            assertNotNull(text);
+        }
+    }
+
+    @Test void largeReceiptKeepsEveryItemAcrossPages() throws Exception {
+        var order = new ShopOrder("KB-TEST-LONG", "Walk-in", "COMPLETED", "CARD", "PAID", new BigDecimal("100.00"),
+            null, null, Instant.parse("2026-12-05T04:00:00Z"));
+        for (int i = 1; i <= 20; i++) {
+            order.addItem(new OrderItem((long)i, "Receipt item " + i, new BigDecimal("5.00"), 1, new BigDecimal("5.00")));
+        }
+        when(orders.findByOrderNumber("KB-TEST-LONG")).thenReturn(Optional.of(order));
+        when(payments.findByOrder_OrderNumber("KB-TEST-LONG")).thenReturn(Optional.empty());
+        when(profiles.findById(1L)).thenReturn(Optional.empty());
+        var service = new ReceiptService(orders, payments, profiles, Clock.systemUTC());
+
+        byte[] pdf = service.createPdf("KB-TEST-LONG");
+        try (var document = org.apache.pdfbox.Loader.loadPDF(pdf)) {
+            String text = new org.apache.pdfbox.text.PDFTextStripper().getText(document);
+            assertEquals(2, document.getNumberOfPages());
+            assertTrue(text.contains("Receipt item 1"));
+            assertTrue(text.contains("Receipt item 20"));
+            assertTrue(text.contains("PHP 5.00"));
+            assertTrue(text.contains("PAGE 2 OF 2"));
+        }
+    }
+}

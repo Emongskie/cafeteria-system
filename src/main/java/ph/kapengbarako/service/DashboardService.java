@@ -1,0 +1,58 @@
+package ph.kapengbarako.service;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import ph.kapengbarako.dto.ApiDtos.ActivityDto;
+import ph.kapengbarako.dto.ApiDtos.DashboardDto;
+import ph.kapengbarako.dto.ApiDtos.SalesPointDto;
+import ph.kapengbarako.entity.ShopOrder;
+import ph.kapengbarako.repository.ActivityLogRepository;
+import ph.kapengbarako.repository.OrderRepository;
+import ph.kapengbarako.repository.ProductRepository;
+
+@Service
+public class DashboardService {
+    private final OrderRepository orders;
+    private final ProductRepository products;
+    private final ActivityLogRepository activities;
+    private final OrderService orderService;
+    private final Clock clock;
+    public DashboardService(OrderRepository orders, ProductRepository products, ActivityLogRepository activities, OrderService orderService, Clock clock) {
+        this.orders = orders; this.products = products; this.activities = activities; this.orderService = orderService; this.clock = clock;
+    }
+
+    @Transactional(readOnly = true)
+    public DashboardDto summary() {
+        LocalDate today = LocalDate.now(clock);
+        var start = today.atStartOfDay(clock.getZone()).toInstant();
+        var next = today.plusDays(1).atStartOfDay(clock.getZone()).toInstant();
+        List<ShopOrder> todayOrders = orders.findByCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtAsc(start, next);
+        BigDecimal sales = BigDecimal.ZERO.setScale(2);
+        long count = 0;
+        var methods = new LinkedHashMap<String, BigDecimal>();
+        for (String method : List.of("CASH", "GCASH", "MAYA", "CARD")) methods.put(method, BigDecimal.ZERO.setScale(2));
+        for (ShopOrder order : todayOrders) {
+            if (!"PAID".equals(order.getPaymentStatus())) continue;
+            sales = sales.add(order.getTotal()); count++;
+            methods.merge(order.getPaymentMethod(), order.getTotal(), BigDecimal::add);
+        }
+        var overview = new java.util.ArrayList<SalesPointDto>();
+        for (int daysAgo = 6; daysAgo >= 0; daysAgo--) {
+            LocalDate day = today.minusDays(daysAgo);
+            var from = day.atStartOfDay(clock.getZone()).toInstant();
+            var to = day.plusDays(1).atStartOfDay(clock.getZone()).toInstant();
+            BigDecimal total = orders.findByCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtAsc(from, to).stream()
+                .filter(o -> "PAID".equals(o.getPaymentStatus())).map(ShopOrder::getTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
+            overview.add(new SalesPointDto(day.format(DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)), total));
+        }
+        var recentActivity = activities.findTop10ByOrderByOccurredAtDesc().stream().map(a -> new ActivityDto(a.getMessage(), a.getOccurredAt())).toList();
+        return new DashboardDto(sales, count, products.count(), orderService.recent(8), methods, overview, recentActivity);
+    }
+}

@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f5f0">
+  <meta name="description" content="Kapeng Barako coffee shop ordering and management system">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="app.css">
+  <title>Kapeng Barako | Coffee Shop</title>
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <a class="brand" href="#overview" aria-label="Kapeng Barako home">
+      <span class="brand-mark">K</span><span class="brand-copy">Kapeng Barako<small>Para sa puso mong ginago.</small></span>
+    </a>
+    <div class="side-label">OWNER WORKSPACE</div>
+    <nav class="side-nav" aria-label="Main navigation">
+      <button class="nav-link active" data-view="overview"><span class="nav-icon">▦</span>Overview</button>
+      <button class="nav-link" data-view="menu"><span class="nav-icon">▣</span>Point of sale</button>
+      <button class="nav-link" data-view="orders"><span class="nav-icon">▤</span>Transactions <span class="nav-count" id="order-count">0</span></button>
+      <button class="nav-link" data-view="products"><span class="nav-icon">＋</span>Products</button>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="staff owner-staff"><div class="avatar"><img id="owner-avatar" src="owner-profile.jpg" alt="Owner"></div>
+        <div><b id="owner-name">Mark De Salsal</b><small>Owner</small></div>
+        <button class="staff-more" id="edit-profile" aria-label="Edit owner profile" title="Edit owner profile">···</button>
+      </div>
+    </div>
+  </aside>
+  <main class="main-content">
+    <header class="topbar"><div class="breadcrumbs">Kapeng Barako <span>/</span> <b id="crumb-view">Overview</b></div>
+      <div class="top-actions"><span class="date-chip" id="today-label"></span><span class="pht-chip">PHT</span></div>
+    </header>
+
+    <section class="view" id="overview-view">
+      <div class="welcome-row"><div><div class="eyebrow">OWNER DASHBOARD <span class="sun">✳</span></div>
+        <h1>Mabuhay, <span id="welcome-owner">Mark</span>.</h1><p class="subtitle">Here is how your coffee shop is doing today.</p></div>
+        <button class="primary-small" data-jump="menu">＋ New order</button>
+      </div>
+      <div class="stats-row">
+        <article class="stat-card"><span class="stat-icon blush">↗</span><div><small>Sales today</small><b id="sales-total">₱0.00</b></div></article>
+        <article class="stat-card"><span class="stat-icon sage">▤</span><div><small>Orders today</small><b id="sales-orders">0</b></div></article>
+        <article class="stat-card"><span class="stat-icon gold">☕</span><div><small>Menu products</small><b id="sales-products">0</b></div></article>
+      </div>
+      <div class="dashboard-grid">
+        <section class="dashboard-card sales-card"><div class="section-heading"><div><h2>Sales overview</h2><p>Paid orders · last 7 days</p></div><span class="chart-caption">PHP</span></div><div class="sales-chart" id="sales-chart"></div></section>
+        <section class="dashboard-card methods-card"><div class="section-heading"><div><h2>Payment methods</h2><p>Today’s completed sales</p></div></div><div id="payment-breakdown"></div></section>
+        <section class="dashboard-card recent-card"><div class="section-heading"><div><h2>Recent transactions</h2><p>Latest orders from your counter</p></div><button class="text-button" data-jump="orders">View all</button></div><div class="recent-list" id="recent-list"></div></section>
+        <section class="dashboard-card activity-card"><div class="section-heading"><div><h2>Recent activity</h2><p>Updates from your workspace</p></div></div><div class="activity-list" id="activity-list"></div>
+          <button class="manage-shortcut" data-jump="products"><span>▦</span><span><b>Manage your menu</b><small>Add products, update prices and stock</small></span><span class="arrow">→</span></button>
+        </section>
+      </div>
+    </section>
+
+    <section class="view hidden" id="menu-view">
+      <div class="section-heading page-heading"><div><div class="eyebrow">FRESHLY MADE, JUST FOR YOU</div><h1>Point of sale</h1><p>Choose something delicious for the order.</p></div>
+        <span class="item-count" id="item-count">0 items</span></div>
+      <div class="workspace-grid">
+        <section class="catalog">
+          <div class="catalog-tools"><label class="search-box"><span>⌕</span><input id="search" type="search" placeholder="Search drinks and treats" autocomplete="off"><kbd>/</kbd></label><button class="filter-button" id="filter-button">☷ <span>All items</span></button></div>
+          <div class="categories" id="categories" aria-label="Menu categories"></div>
+          <div class="product-grid" id="product-grid"></div>
+        </section>
+        <aside class="cart-panel" aria-label="Current order">
+          <div class="cart-header"><div><div class="cart-kicker">NEW ORDER <span class="order-dot"></span></div><h2>Your order</h2></div><button class="clear-button" id="clear-cart">Clear all</button></div>
+          <div class="customer-field"><span class="person-icon">♙</span><input id="customer-name" type="text" placeholder="Add customer name" maxlength="40"></div>
+          <div class="cart-items" id="cart-items"><div class="empty-cart"><span>☕</span><b>Your order is waiting</b><p>Tap a menu item to get started.</p></div></div>
+          <div class="cart-summary"><div class="summary-line"><span>Subtotal</span><b id="subtotal">₱0.00</b></div><div class="summary-total"><span>Total due</span><b id="total">₱0.00</b></div>
+            <button class="checkout-button" id="checkout-button" disabled><span>Continue to payment</span><b id="checkout-total">₱0.00</b></button>
+            <div class="secure-note">Orders save to the Kapeng Barako database.</div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="view hidden" id="orders-view">
+      <div class="section-heading order-heading"><div><div class="eyebrow">SALES LEDGER</div><h1>Transactions</h1><p class="subtitle">Payment state updates from verified gateway notifications.</p></div><button class="export-button" id="export-orders">↓ <span>Export CSV</span></button></div>
+      <div class="orders-card"><div class="orders-table-head"><span>ORDER</span><span>CUSTOMER</span><span>ITEMS</span><span>PAYMENT</span><span>STATUS</span><span>TOTAL</span><span>TIME</span></div><div id="orders-list"></div></div>
+    </section>
+
+    <section class="view hidden" id="products-view">
+      <div class="section-heading order-heading"><div><div class="eyebrow">OWNER WORKSPACE</div><h1>Product management</h1><p class="subtitle">Keep your menu, prices and availability up to date.</p></div><button class="primary-small" id="add-product">＋ Add product</button></div>
+      <div class="orders-card product-table-card"><div class="products-table-head"><span>PRODUCT</span><span>CATEGORY</span><span>PRICE</span><span>STOCK</span><span>STATUS</span><span>ACTIONS</span></div><div id="products-list"></div></div>
+    </section>
+
+    <footer class="main-footer"><span>Kapeng Barako · Every cup tells a story.</span><span>LOCAL OWNER WORKSPACE <b>·</b> ASIA/MANILA</span></footer>
+  </main>
+</div>
+
+<dialog id="payment-dialog" class="payment-dialog"><form method="dialog" id="payment-form">
+  <button class="modal-close" value="cancel" aria-label="Close">×</button><div class="modal-icon">✳</div><div class="eyebrow">ALMOST THERE</div><h2>Take payment</h2><p class="modal-subtitle">Cash is recorded now. Online payments stay pending until PayMongo confirms them.</p>
+  <div class="payment-total"><span>Total due</span><b id="modal-total">₱0.00</b></div>
+  <div class="payment-methods"><button type="button" class="method active" data-method="CASH">◉ <span>Cash</span></button><button type="button" class="method" data-method="GCASH">▣ <span>GCash</span></button><button type="button" class="method" data-method="MAYA">◉ <span>Maya</span></button><button type="button" class="method" data-method="CARD">▰ <span>Card</span></button></div>
+  <div id="cash-fields"><label class="amount-label" for="amount-received">Amount received</label><div class="amount-input"><span>₱</span><input id="amount-received" inputmode="decimal" type="number" min="0" step="0.01" placeholder="0.00"></div><div class="change-row"><span>Change</span><b id="change-due">₱0.00</b></div></div>
+  <button class="finish-button" id="finish-sale" value="default">Complete cash sale <span>→</span></button><button class="cancel-button" value="cancel">Go back to order</button>
+</form></dialog>
+
+<dialog id="receipt-dialog" class="payment-dialog"><form method="dialog">
+  <button class="modal-close" value="cancel" aria-label="Close">×</button><div class="modal-icon">✓</div><div class="eyebrow">PAYMENT CONFIRMED</div><h2>Order complete</h2><p class="modal-subtitle" id="receipt-message">Would you like to print your receipt?</p>
+  <div class="receipt-order" id="receipt-order"></div>
+  <div class="receipt-actions"><button type="button" class="finish-button" id="print-receipt">Print receipt</button><button type="button" class="secondary-button" id="download-receipt">Download PDF</button></div>
+  <button class="cancel-button" value="cancel">Done</button>
+</form></dialog>
+
+<dialog id="product-dialog" class="payment-dialog form-dialog"><form id="product-form">
+  <button class="modal-close" type="button" data-close="product-dialog" aria-label="Close">×</button><div class="eyebrow">MENU BUILDER</div><h2 id="product-dialog-title">Add product</h2>
+  <input type="hidden" id="product-id">
+  <label class="amount-label">Product name<input class="form-input" id="product-name" required maxlength="120"></label>
+  <label class="amount-label">Category<input class="form-input" id="product-category" required maxlength="80" placeholder="Coffee, Tea, Treats"></label>
+  <label class="amount-label">Description<textarea class="form-input" id="product-description" rows="2" maxlength="600"></textarea></label>
+  <div class="form-row"><label class="amount-label">Price (PHP)<input class="form-input" id="product-price" type="number" min="0.01" step="0.01" required></label><label class="amount-label">Stock (optional)<input class="form-input" id="product-stock" type="number" min="0" step="1" placeholder="Unlimited"></label></div>
+  <label class="file-label">Product photo<input id="product-image" type="file" accept="image/jpeg,image/png"></label>
+  <label class="availability-label"><input id="product-available" type="checkbox" checked> Available for ordering</label>
+  <button class="finish-button" type="submit">Save product <span>→</span></button>
+</form></dialog>
+
+<dialog id="profile-dialog" class="payment-dialog form-dialog"><form id="profile-form">
+  <button class="modal-close" type="button" data-close="profile-dialog" aria-label="Close">×</button><div class="eyebrow">OWNER ACCOUNT</div><h2>Owner profile</h2>
+  <label class="amount-label">Owner name<input class="form-input" id="profile-name" required maxlength="120"></label>
+  <label class="amount-label">Tagline<input class="form-input" id="profile-tagline" required maxlength="180"></label>
+  <label class="file-label">Update owner photo<input id="profile-photo" type="file" accept="image/jpeg,image/png"></label>
+  <button class="finish-button" type="submit">Save profile <span>→</span></button>
+</form></dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>
