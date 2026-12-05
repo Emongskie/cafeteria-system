@@ -13,6 +13,7 @@ function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 }
 function escapeAttr(value) { return escapeHtml(value).replace(/"/g, '&quot;'); }
+let authRedirecting = false;
 async function api(path, options = {}) {
   const headers = new Headers(options.headers || {});
   const method = (options.method || 'GET').toUpperCase();
@@ -22,6 +23,13 @@ async function api(path, options = {}) {
     if (token) headers.set('X-XSRF-TOKEN', decodeURIComponent(token));
   }
   const response = await fetch('/api' + path, { ...options, headers, credentials: 'same-origin' });
+  if (response.status === 401) {
+    if (!authRedirecting) {
+      authRedirecting = true;
+      window.location.replace('/login');
+    }
+    throw new Error('Please sign in to manage the owner workspace.');
+  }
   const data = response.status === 204 ? null : await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data?.message || ('Request failed (' + response.status + ')'));
   return data;
