@@ -25,9 +25,10 @@ public final class ApiDtos {
     public record OrderItemDto(Long productId, String name, BigDecimal unitPrice, int quantity, BigDecimal lineTotal) {}
     public record OrderDto(Long id, String orderNumber, String customerName, String status, String paymentMethod,
                            String paymentStatus, BigDecimal total, BigDecimal amountReceived, BigDecimal changeAmount,
-                           Instant createdAt, String checkoutUrl, List<OrderItemDto> items) {}
+                           Instant createdAt, String checkoutUrl, List<OrderItemDto> items, boolean demoPayment) {}
     public record PaymentDto(Long id, String orderNumber, String method, String status, BigDecimal amount,
-                             String providerSessionId, String providerPaymentId, Instant createdAt, Instant updatedAt) {}
+                             String providerSessionId, String providerPaymentId, Instant createdAt, Instant updatedAt,
+                             boolean demoPayment) {}
     public record OwnerDto(String name, String tagline, String photoUrl) {}
     public record ProfileInput(@NotBlank @Size(max=120) String name, @NotBlank @Size(max=180) String tagline) {}
     public record ActivityDto(String message, Instant occurredAt) {}
@@ -36,3 +37,4 @@ public final class ApiDtos {
                                List<OrderDto> recentOrders, Map<String, BigDecimal> paymentBreakdown,
                                List<SalesPointDto> salesOverview, List<ActivityDto> recentActivities) {}
 }
+
