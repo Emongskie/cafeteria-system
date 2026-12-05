@@ -87,7 +87,7 @@ function statusBadge(status) {
 function renderOrders() {
   const host = $('#orders-list');
   if (!state.orders.length) { host.innerHTML = '<div class="order-empty">No transactions yet. Start an order at the counter.</div>'; return; }
-  host.innerHTML = [...state.orders].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)).map(o => '<div class="order-entry"><b>' + escapeHtml(o.orderNumber) + '</b><span>' + escapeHtml(o.customerName || 'Walk-in') + '</span><span>' + o.items.reduce((n,i)=>n+i.quantity,0) + ' items</span><span>' + methodName(o.paymentMethod) + '</span><span>' + statusBadge(o.paymentStatus) + '</span><b>' + money(o.total) + '</b><span>' + phtDate(o.createdAt,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) + '</span></div>').join('');
+  host.innerHTML = [...state.orders].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)).map(o => '<div class="order-entry"><b>' + escapeHtml(o.orderNumber) + '</b><span>' + escapeHtml(o.customerName || 'Walk-in') + '</span><span>' + o.items.reduce((n,i)=>n+i.quantity,0) + ' items</span><span>' + methodName(o.paymentMethod) + (o.demoPayment ? ' <small class="demo-tag">DEMO</small>' : '') + '</span><span>' + statusBadge(o.paymentStatus) + '</span><b>' + money(o.total) + '</b><span>' + phtDate(o.createdAt,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) + '</span></div>').join('');
 }
 function renderProductsAdmin() {
   const host = $('#products-list');
@@ -134,6 +134,8 @@ function switchView(view) {
 }
 function openReceipt(order) {
   state.receiptOrder = order;
+  $('#receipt-eyebrow').textContent = order.demoPayment ? 'DEMO PAYMENT · NO CHARGE' : 'PAYMENT CONFIRMED';
+  $('#receipt-message').textContent = order.demoPayment ? 'Simulated for this presentation. No money was charged or transferred.' : 'Would you like to print your receipt?';
   $('#receipt-order').innerHTML = '<b>' + escapeHtml(order.orderNumber) + '</b><span>' + money(order.total) + ' · ' + methodName(order.paymentMethod) + '</span>';
   $('#receipt-dialog').showModal();
 }
@@ -154,7 +156,8 @@ function setPaymentMethod(method) {
   document.querySelectorAll('.method').forEach(button => button.classList.toggle('active', button.dataset.method === method));
   const cash = method === 'CASH';
   $('#cash-fields').classList.toggle('hidden', !cash);
-  $('#finish-sale').innerHTML = cash ? 'Complete cash sale <span>→</span>' : 'Continue to secure checkout <span>→</span>';
+  const onlineLabels = {GCASH:'Simulate GCash payment',MAYA:'Simulate Maya payment',CARD:'Simulate card payment'};
+  $('#finish-sale').innerHTML = cash ? 'Complete cash sale <span>→</span>' : onlineLabels[method] + ' <span>→</span>';
 }
 async function submitOrder() {
   const total = [...state.cart.values()].reduce((sum,row)=>sum + Number(row.product.price)*row.quantity,0);
@@ -250,7 +253,7 @@ $('#profile-form').addEventListener('submit',async event=>{
 $('#edit-profile').addEventListener('click',()=>$('#profile-dialog').showModal());
 $('#export-orders').addEventListener('click',()=>{
   if(!state.orders.length){toast('There are no transactions to export.');return;}
-  const rows=[['Order','Customer','Items','Payment method','Payment status','Total PHP','Created at PHT'],...state.orders.map(o=>[o.orderNumber,o.customerName||'Walk-in',o.items.map(i=>i.quantity+' '+i.name).join('; '),methodName(o.paymentMethod),o.paymentStatus,o.total,phtDate(o.createdAt,{dateStyle:'short',timeStyle:'short'})])];
+  const rows=[['Order','Customer','Items','Payment method','Payment status','Total PHP','Created at PHT'],...state.orders.map(o=>[o.orderNumber,o.customerName||'Walk-in',o.items.map(i=>i.quantity+' '+i.name).join('; '),methodName(o.paymentMethod)+(o.demoPayment?' (DEMO)':''),o.paymentStatus,o.total,phtDate(o.createdAt,{dateStyle:'short',timeStyle:'short'})])];
   const csv=rows.map(row=>row.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\r\n');
   const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));link.download='kapeng-barako-transactions.csv';link.click();URL.revokeObjectURL(link.href);
 });
@@ -261,4 +264,5 @@ document.addEventListener('keydown',event=>{if(event.key==='/'&&!['INPUT','TEXTA
 setHeaderDate();setInterval(setHeaderDate,30000);
 loadAll().then(handlePaymentReturn);
 if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+
 
