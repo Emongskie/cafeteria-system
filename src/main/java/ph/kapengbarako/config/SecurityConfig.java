@@ -46,6 +46,7 @@ public class SecurityConfig {
                 .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
                 .ignoringRequestMatchers("/api/webhooks/**"))
             .authorizeHttpRequests(auth -> auth
+                .requestMatchers("/", "/index.html", "/app.js", "/app.css", "/sw.js", "/icon.svg", "/manifest.webmanifest", "/favicon.ico").permitAll()
                 .requestMatchers("/api/webhooks/**", "/error", "/healthz").permitAll()
                 .anyRequest().authenticated())
             .formLogin(form -> form.defaultSuccessUrl("/", true))
@@ -75,3 +76,4 @@ public class SecurityConfig {
         }
     }
 }
+
