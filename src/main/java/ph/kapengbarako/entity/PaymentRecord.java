@@ -32,6 +32,8 @@ public class PaymentRecord {
     private String providerPaymentId;
     @Column(name = "checkout_url", length = 1000)
     private String checkoutUrl;
+    @Column(name = "demo_payment", nullable = false, columnDefinition = "boolean default false")
+    private boolean demoPayment;
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
     @Column(name = "updated_at", nullable = false)
@@ -44,6 +46,7 @@ public class PaymentRecord {
     public void setCheckout(String sessionId, String url, Instant now) { providerSessionId = sessionId; checkoutUrl = url; updatedAt = now; }
     public void markPaid(String paymentId, Instant now) { status = "PAID"; providerPaymentId = paymentId; updatedAt = now; }
     public void markCashPaid(Instant now) { status = "PAID"; updatedAt = now; }
+    public void markDemoPaid(Instant now) { status = "PAID"; demoPayment = true; updatedAt = now; }
     public void cancelPending(Instant now) { if ("PENDING".equals(status)) { status = "CANCELLED"; updatedAt = now; } }
     public Long getId() { return id; }
     public ShopOrder getOrder() { return order; }
@@ -53,6 +56,8 @@ public class PaymentRecord {
     public String getProviderSessionId() { return providerSessionId; }
     public String getProviderPaymentId() { return providerPaymentId; }
     public String getCheckoutUrl() { return checkoutUrl; }
+    public boolean isDemoPayment() { return demoPayment; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }
+
