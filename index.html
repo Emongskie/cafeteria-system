@@ -34,6 +34,7 @@
     <header class="topbar"><div class="breadcrumbs">Kapeng Barako <span>/</span> <b id="crumb-view">Overview</b></div>
       <div class="top-actions"><span class="date-chip" id="today-label"></span><span class="pht-chip">PHT</span></div>
     </header>
+    <div class="demo-banner" role="status"><b>DEMO MODE</b> GCash, Maya, and card payments are simulated. No money is charged or transferred.</div>
 
     <section class="view" id="overview-view">
       <div class="welcome-row"><div><div class="eyebrow">OWNER DASHBOARD <span class="sun">✳</span></div>
@@ -91,7 +92,7 @@
 </div>
 
 <dialog id="payment-dialog" class="payment-dialog"><form method="dialog" id="payment-form">
-  <button class="modal-close" value="cancel" aria-label="Close">×</button><div class="modal-icon">✳</div><div class="eyebrow">ALMOST THERE</div><h2>Take payment</h2><p class="modal-subtitle">Cash is recorded now. Online payments stay pending until PayMongo confirms them.</p>
+  <button class="modal-close" value="cancel" aria-label="Close">×</button><div class="modal-icon">✳</div><div class="eyebrow">ALMOST THERE</div><h2>Take payment</h2><p class="modal-subtitle">Demo presentation only. Online payment selections record a simulated sale; no money moves.</p>
   <div class="payment-total"><span>Total due</span><b id="modal-total">₱0.00</b></div>
   <div class="payment-methods"><button type="button" class="method active" data-method="CASH">◉ <span>Cash</span></button><button type="button" class="method" data-method="GCASH">▣ <span>GCash</span></button><button type="button" class="method" data-method="MAYA">◉ <span>Maya</span></button><button type="button" class="method" data-method="CARD">▰ <span>Card</span></button></div>
   <div id="cash-fields"><label class="amount-label" for="amount-received">Amount received</label><div class="amount-input"><span>₱</span><input id="amount-received" inputmode="decimal" type="number" min="0" step="0.01" placeholder="0.00"></div><div class="change-row"><span>Change</span><b id="change-due">₱0.00</b></div></div>
@@ -99,7 +100,7 @@
 </form></dialog>
 
 <dialog id="receipt-dialog" class="payment-dialog"><form method="dialog">
-  <button class="modal-close" value="cancel" aria-label="Close">×</button><div class="modal-icon">✓</div><div class="eyebrow">PAYMENT CONFIRMED</div><h2>Order complete</h2><p class="modal-subtitle" id="receipt-message">Would you like to print your receipt?</p>
+  <button class="modal-close" value="cancel" aria-label="Close">×</button><div class="modal-icon">✓</div><div class="eyebrow" id="receipt-eyebrow">PAYMENT CONFIRMED</div><h2>Order complete</h2><p class="modal-subtitle" id="receipt-message">Would you like to print your receipt?</p>
   <div class="receipt-order" id="receipt-order"></div>
   <div class="receipt-actions"><button type="button" class="finish-button" id="print-receipt">Print receipt</button><button type="button" class="secondary-button" id="download-receipt">Download PDF</button></div>
   <button class="cancel-button" value="cancel">Done</button>
@@ -128,3 +129,4 @@
 <script src="app.js"></script>
 </body>
 </html>
+
