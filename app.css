@@ -14,3 +14,6 @@ button,input{font-family:inherit}:root{font-family:'DM Sans',Arial,sans-serif;co
 @media(max-width:1120px){.dashboard-grid{grid-template-columns:minmax(0,1fr) 260px}.products-table-head,.product-entry{gap:7px;padding-left:12px;padding-right:12px}}
 @media(max-width:760px){.brand-copy{display:none}.sidebar{padding-top:15px}.sidebar .brand{display:block}.side-nav{margin-top:27px}.dashboard-grid{grid-template-columns:1fr}.dashboard-card{padding:13px}.sales-card{min-height:220px}.methods-card{min-height:0}.sales-chart{height:145px}.welcome-row{gap:8px}.welcome-row .primary-small{padding:9px;font-size:9px;white-space:nowrap}.page-heading h1{font-size:25px}.form-row{grid-template-columns:1fr}.payment-methods{grid-template-columns:repeat(2,1fr)}.order-entry{min-width:840px}}
 
+/* Clear labels for presentation-only payments. */
+.demo-banner{margin:10px 0 18px;padding:11px 14px;border:1px solid #e7d8b8;border-radius:10px;background:#fbf4e5;color:#79643d;font-size:11px;line-height:1.5}.demo-banner b{margin-right:7px;letter-spacing:.8px;font-size:9px}.demo-tag{display:inline-block;margin-left:4px;padding:2px 5px;border-radius:5px;background:#fbf0d8;color:#947139;font-size:8px;letter-spacing:.3px;font-weight:700;vertical-align:middle}
+
