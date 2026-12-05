@@ -48,7 +48,8 @@ public class OrderService {
         if (!List.of("CASH", "GCASH", "MAYA", "CARD").contains(method)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose Cash, GCash, Maya, or Card");
         }
-        if (!method.equals("CASH") && !payMongo.configured()) {
+        boolean demoPayment = !method.equals("CASH") && payMongo.demoMode();
+        if (!method.equals("CASH") && !demoPayment && !payMongo.configured()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                 "Online checkout is not configured. Set PAYMONGO_SECRET_KEY and PAYMONGO_WEBHOOK_SECRET.");
         }
@@ -77,19 +78,22 @@ public class OrderService {
             if (received == null || received.compareTo(total) < 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cash received must cover the order total");
             change = received.subtract(total).setScale(2);
         }
-        ShopOrder order = new ShopOrder(orderNumber, cleanName(request.customerName()), cash ? "COMPLETED" : "PENDING_PAYMENT",
-            method, cash ? "PAID" : "PENDING", total, received, change, now);
+        boolean completed = cash || demoPayment;
+        ShopOrder order = new ShopOrder(orderNumber, cleanName(request.customerName()), completed ? "COMPLETED" : "PENDING_PAYMENT",
+            method, completed ? "PAID" : "PENDING", total, received, change, now);
         lineItems.forEach(order::addItem);
         orders.saveAndFlush(order);
-        PaymentRecord payment = new PaymentRecord(order, method, cash ? "PAID" : "PENDING", total, now);
+        PaymentRecord payment = new PaymentRecord(order, method, completed ? "PAID" : "PENDING", total, now);
         if (cash) payment.markCashPaid(now);
+        else if (demoPayment) payment.markDemoPaid(now);
         payments.save(payment);
-        if (cash) reduceStock(order);
-        if (!cash) {
+        if (completed) reduceStock(order);
+        if (!cash && !demoPayment) {
             PayMongoService.Checkout checkout = payMongo.createCheckout(order, method);
             payment.setCheckout(checkout.sessionId(), checkout.checkoutUrl(), Instant.now(clock));
         }
-        activity.save(new ActivityLog((cash ? "Cash sale completed: " : "Online checkout started: ") + orderNumber, now));
+        String activityMessage = cash ? "Cash sale completed: " : demoPayment ? "Demo payment simulated (no charge): " : "Online checkout started: ";
+        activity.save(new ActivityLog(activityMessage + orderNumber, now));
         return dto(order, payment);
     }
 
@@ -145,7 +149,7 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public List<PaymentDto> paymentList() {
-        return payments.findTop50ByOrderByCreatedAtDesc().stream().map(p -> new PaymentDto(p.getId(), p.getOrder().getOrderNumber(), p.getMethod(), p.getStatus(), p.getAmount(), p.getProviderSessionId(), p.getProviderPaymentId(), p.getCreatedAt(), p.getUpdatedAt())).toList();
+        return payments.findTop50ByOrderByCreatedAtDesc().stream().map(p -> new PaymentDto(p.getId(), p.getOrder().getOrderNumber(), p.getMethod(), p.getStatus(), p.getAmount(), p.getProviderSessionId(), p.getProviderPaymentId(), p.getCreatedAt(), p.getUpdatedAt(), p.isDemoPayment())).toList();
     }
 
     private void reduceStock(ShopOrder order) {
@@ -163,6 +167,7 @@ public class OrderService {
         List<OrderItemDto> items = order.getItems().stream().map(item -> new OrderItemDto(item.getProductId(), item.getProductName(), item.getUnitPrice(), item.getQuantity(), item.getLineTotal())).toList();
         return new OrderDto(order.getId(), order.getOrderNumber(), order.getCustomerName(), order.getStatus(), order.getPaymentMethod(),
             order.getPaymentStatus(), order.getTotal(), order.getAmountReceived(), order.getChangeAmount(), order.getCreatedAt(),
-            payment == null ? null : payment.getCheckoutUrl(), items);
+            payment == null ? null : payment.getCheckoutUrl(), items, payment != null && payment.isDemoPayment());
     }
 }
+
