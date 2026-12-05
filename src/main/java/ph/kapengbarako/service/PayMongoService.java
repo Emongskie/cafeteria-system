@@ -21,15 +21,19 @@ public class PayMongoService {
     private final ObjectMapper mapper;
     private final String secretKey;
     private final String baseUrl;
+    private final boolean demoMode;
 
     public PayMongoService(RestClient.Builder builder, ObjectMapper mapper,
                            @Value("${app.paymongo.secret-key:}") String secretKey,
-                           @Value("${app.public-base-url:http://localhost:8080}") String baseUrl) {
+                           @Value("${app.public-base-url:http://localhost:8080}") String baseUrl,
+                           @Value("${app.payments.demo-mode:false}") boolean demoMode) {
         this.client = builder.baseUrl("https://api.paymongo.com").build();
         this.mapper = mapper; this.secretKey = secretKey; this.baseUrl = baseUrl.replaceAll("/$", "");
+        this.demoMode = demoMode;
     }
 
     public boolean configured() { return secretKey != null && !secretKey.isBlank(); }
+    public boolean demoMode() { return demoMode; }
 
     public Checkout createCheckout(ShopOrder order, String method) {
         if (!configured()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
@@ -70,3 +74,4 @@ public class PayMongoService {
 
     public record Checkout(String sessionId, String checkoutUrl) {}
 }
+
