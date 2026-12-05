@@ -38,7 +38,7 @@ public class ReceiptService {
         ShopOrder order = orders.findByOrderNumber(orderNumber).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
         if (!"PAID".equals(order.getPaymentStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT, "Receipt is available after payment is confirmed");
         OwnerDto profile = profiles.findById(1L).map(p -> new OwnerDto(p.getName(), p.getTagline(), p.getPhotoUrl()))
-            .orElse(new OwnerDto("Mark De Salsal", "Para sa puso mong ginago.", "/owner-profile.jpg"));
+            .orElse(new OwnerDto("Mark De Salsal", "Para sa puso mong ginago.", "/icon.svg"));
         OrderDto dto = OrderService.dto(order, payments.findByOrder_OrderNumber(orderNumber).orElse(null));
         try (PDDocument document = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             int pageCount = Math.max(1, (dto.items().size() + 15) / 16);

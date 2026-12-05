@@ -45,7 +45,7 @@ function methodName(method) {
 function renderProfile() {
   if (!state.profile) return;
   $('#owner-name').textContent = state.profile.name;
-  $('#owner-avatar').src = state.profile.photoUrl || '/owner-profile.jpg';
+  $('#owner-avatar').src = state.profile.photoUrl || '/icon.svg';
   $('#owner-avatar').alt = state.profile.name + ' profile';
   $('#welcome-owner').textContent = state.profile.name.split(/\s+/)[0];
   $('#profile-name').value = state.profile.name;
