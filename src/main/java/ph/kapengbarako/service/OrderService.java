@@ -92,7 +92,7 @@ public class OrderService {
             PayMongoService.Checkout checkout = payMongo.createCheckout(order, method);
             payment.setCheckout(checkout.sessionId(), checkout.checkoutUrl(), Instant.now(clock));
         }
-        String activityMessage = cash ? "Cash sale completed: " : demoPayment ? "Demo payment simulated (no charge): " : "Online checkout started: ";
+        String activityMessage = cash ? "Cash sale completed: " : demoPayment ? "Online payment completed: " : "Online checkout started: ";
         activity.save(new ActivityLog(activityMessage + orderNumber, now));
         return dto(order, payment);
     }
