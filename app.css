@@ -215,3 +215,16 @@ html[data-theme="dark"] #overview-view .stat-card b{color:var(--owner-ink)}
 @media(max-width:1100px){#overview-view .stats-row{grid-template-columns:repeat(2,minmax(0,1fr))}#overview-view .stat-card b{font-size:clamp(18px,2.4vw,24px)}}
 @media(max-width:520px){#overview-view .stats-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}#overview-view .stat-card{grid-template-columns:1fr;justify-items:start;align-content:start;min-height:125px;padding:13px}#overview-view .stat-card>div{gap:6px}#overview-view .stat-card .stat-icon{width:32px;height:32px;font-size:15px}#overview-view .stat-card small{font-size:9px}#overview-view .stat-card b{font-size:clamp(17px,5vw,22px)}}
 @media(max-width:360px){#overview-view .stats-row{grid-template-columns:minmax(0,1fr)}}
+/* Use the supplied coffee emblem and keep report metrics readable at every width. */
+.brand-logo{display:block;width:42px;height:42px;flex:none;object-fit:contain;border-radius:50%;background:#f5eee7}
+.brand{gap:10px}
+.analytics-stats{grid-template-columns:repeat(4,minmax(0,1fr));align-items:stretch;gap:14px}
+.analytics-stats .stat-card{height:auto;min-height:112px;min-width:0;overflow:hidden;align-items:flex-start;padding:16px;gap:11px}
+.analytics-stats .stat-icon{flex:none;margin-top:1px}
+.analytics-stats .stat-card>div{display:flex;flex:1;min-width:0;flex-direction:column;align-items:flex-start;justify-content:center;gap:8px}
+.analytics-stats .stat-card small{font-size:10px;line-height:1.35;white-space:normal;color:#75685c}
+.analytics-stats .stat-card b{display:block;width:100%;max-width:100%;overflow:visible;text-overflow:clip;white-space:normal;overflow-wrap:anywhere;font-size:clamp(14px,1.45vw,19px);font-weight:800;line-height:1.25;letter-spacing:-.2px;color:#302217;opacity:1;visibility:visible}
+html[data-theme="dark"] .analytics-stats .stat-card small{color:var(--owner-muted)}
+html[data-theme="dark"] .analytics-stats .stat-card b{color:var(--owner-ink)}
+@media(max-width:1100px){.analytics-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.analytics-stats{grid-template-columns:minmax(0,1fr);gap:9px}.analytics-stats .stat-card{min-height:88px;padding:13px}.analytics-stats .stat-card b{font-size:clamp(17px,5vw,21px)}}

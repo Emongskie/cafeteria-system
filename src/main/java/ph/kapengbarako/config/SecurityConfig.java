@@ -48,7 +48,7 @@ public class SecurityConfig {
                 .ignoringRequestMatchers("/api/webhooks/**"))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/login", "/login/**").permitAll()
-                .requestMatchers("/", "/index.html", "/app.js", "/app.css", "/sw.js", "/icon.svg", "/feedback-qr.png", "/manifest.webmanifest", "/favicon.ico", "/login.html", "/login.css", "/login.js", "/shop.css", "/shop.js").permitAll()
+                .requestMatchers("/", "/index.html", "/app.js", "/app.css", "/sw.js", "/icon.svg", "/logo-coffee-icon.png", "/kapeng-barako-logo.png", "/feedback-qr.png", "/manifest.webmanifest", "/favicon.ico", "/login.html", "/login.css", "/login.js", "/shop.css", "/shop.js").permitAll()
                 .requestMatchers(HttpMethod.GET, "/coffee-pour.mp4").permitAll()
                 .requestMatchers(HttpMethod.GET, "/coffee-commercial.mp4").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/public/products", "/api/public/business", "/api/public/orders/**", "/api/public/media/**", "/api/csrf").permitAll()

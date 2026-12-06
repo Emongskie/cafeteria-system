@@ -55,11 +55,12 @@ public class ReceiptService {
         var payment = payments.findByOrder_OrderNumber(orderNumber)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The saved payment record is not available for this order"));
         OwnerDto profile = profiles.findById(1L).map(p -> new OwnerDto(p.getName(), p.getTagline(), p.getPhotoUrl(), p.getLocation()))
-            .orElse(new OwnerDto("Owner", "Para sa puso mong ginago.", "/icon.svg", "Antipolo City, Rizal, Philippines"));
+            .orElse(new OwnerDto("Owner", "Para sa puso mong ginago.", "/logo-coffee-icon.png", "Antipolo City, Rizal, Philippines"));
         OrderDto dto = OrderService.dto(order, payment);
 
         try (PDDocument document = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             PDImageXObject feedbackQr = loadFeedbackQr(document);
+            PDImageXObject brandLogo = loadBrandLogo(document);
             int pageCount = Math.max(1, (dto.items().size() + 9) / 10);
             int itemIndex = 0;
             for (int pageIndex = 0; pageIndex < pageCount; pageIndex++) {
@@ -68,7 +69,7 @@ public class ReceiptService {
                 boolean lastPage = pageIndex == pageCount - 1;
                 try (PDPageContentStream stream = new PDPageContentStream(document, page)) {
                     paintBackground(stream, page);
-                    writeHeader(stream, dto, profile, pageIndex + 1, pageCount, page);
+                    writeHeader(stream, dto, profile, brandLogo, pageIndex + 1, pageCount, page);
                     float y = 374;
                     int end = Math.min(dto.items().size(), itemIndex + 10);
                     while (itemIndex < end) {
@@ -124,21 +125,30 @@ public class ReceiptService {
         }
     }
 
+    private static PDImageXObject loadBrandLogo(PDDocument document) throws IOException {
+        try (InputStream input = ReceiptService.class.getResourceAsStream("/static/kapeng-barako-logo.png")) {
+            if (input == null) throw new IOException("Kapeng Barako logo is missing from the application resources");
+            BufferedImage logo = ImageIO.read(input);
+            if (logo == null) throw new IOException("Kapeng Barako logo could not be decoded");
+            return LosslessFactory.createFromImage(document, logo);
+        }
+    }
+
     private static void paintBackground(PDPageContentStream stream, PDPage page) throws IOException {
         stream.setNonStrokingColor(CREAM);
         stream.addRect(0, 0, page.getMediaBox().getWidth(), page.getMediaBox().getHeight());
         stream.fill();
     }
 
-    private static void writeHeader(PDPageContentStream stream, OrderDto order, OwnerDto profile, int page, int pageCount, PDPage pdfPage) throws IOException {
+    private static void writeHeader(PDPageContentStream stream, OrderDto order, OwnerDto profile, PDImageXObject brandLogo, int page, int pageCount, PDPage pdfPage) throws IOException {
         float width = pdfPage.getMediaBox().getWidth();
         stream.setNonStrokingColor(COFFEE);
         stream.addRect(0, 477, width, 118);
         stream.fill();
-        drawCoffeeCup(stream);
-        text(stream, "KAPENG BARAKO", 101, 559, 20, true, new Color(255, 248, 236));
-        text(stream, shorten(profile.tagline() == null ? "Para sa puso mong ginago." : profile.tagline(), 42), 102, 539, 8, false, new Color(233, 214, 187));
-        text(stream, shorten(profile.location() == null ? "Antipolo City, Rizal, Philippines" : profile.location(), 42), 102, 522, 7, false, new Color(233, 214, 187));
+        stream.drawImage(brandLogo, 27, 485, 103, 103);
+        text(stream, "KAPENG BARAKO", 143, 559, 18, true, new Color(255, 248, 236));
+        text(stream, shorten(profile.tagline() == null ? "Para sa puso mong ginago." : profile.tagline(), 36), 144, 539, 8, false, new Color(233, 214, 187));
+        text(stream, shorten(profile.location() == null ? "Antipolo City, Rizal, Philippines" : profile.location(), 36), 144, 522, 7, false, new Color(233, 214, 187));
         text(stream, "CUSTOMER RECEIPT", 38, 454, 8, true, CARAMEL);
         text(stream, order.orderNumber(), 38, 436, 12, true, ESPRESSO);
         text(stream, DATE.format(order.createdAt()), 38, 421, 8, false, new Color(125, 106, 89));

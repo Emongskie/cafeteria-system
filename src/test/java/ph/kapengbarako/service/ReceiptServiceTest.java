@@ -52,15 +52,16 @@ class ReceiptServiceTest {
             assertTrue(text.contains("WE'D LOVE YOUR FEEDBACK!"));
             assertTrue(text.contains("Scan this QR code and let us know about your experience."));
             int feedbackImages = 0;
+            boolean brandLogoPresent = false;
             var resources = document.getPage(0).getResources();
             for (var name : resources.getXObjectNames()) {
                 if (resources.getXObject(name) instanceof org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject image) {
-                    assertEquals(407, image.getWidth());
-                    assertEquals(399, image.getHeight());
-                    feedbackImages++;
+                    if (image.getWidth() == 407 && image.getHeight() == 399) feedbackImages++;
+                    if (image.getWidth() == 1254 && image.getHeight() == 1254) brandLogoPresent = true;
                 }
             }
             assertEquals(1, feedbackImages);
+            assertTrue(brandLogoPresent);
             assertNotNull(text);
         }
     }

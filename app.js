@@ -3,6 +3,7 @@ const state = { products: [], orders: [], dashboard: null, profile: null, settin
 const money = value => new Intl.NumberFormat("en-PH", { style:"currency", currency:"PHP" }).format(Number(value || 0));
 const dateTime = value => value ? new Intl.DateTimeFormat("en-PH", { dateStyle:"medium", timeStyle:"short", timeZone:"Asia/Manila" }).format(new Date(value)) + " PHT" : "—";
 const todayPht = () => new Intl.DateTimeFormat("en-CA", { timeZone:"Asia/Manila", year:"numeric", month:"2-digit", day:"2-digit" }).format(new Date());
+const reportDateKey = value => value ? new Intl.DateTimeFormat("en-CA", { timeZone:"Asia/Manila", year:"numeric", month:"2-digit", day:"2-digit" }).format(new Date(value)) : "";
 const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 function animateStat(el,value,format=String){
   const target=Math.round(Number(value)||0),from=Number(el.dataset.animatedValue??target);el.dataset.animatedValue=String(target);
@@ -49,7 +50,7 @@ function setView(view) {
 function renderProfile() {
   if(!state.profile)return;
   $("#owner-name").textContent=state.profile.name; $("#welcome-owner").textContent=state.profile.name.split(/\s+/)[0];
-  $("#owner-avatar").src=state.profile.photoUrl||"/icon.svg"; $("#owner-avatar").alt=state.profile.name+" profile";
+  const savedPhoto=state.profile.photoUrl||"";$("#owner-avatar").src=savedPhoto&&!savedPhoto.includes("/icon.svg")?savedPhoto:"/logo-coffee-icon.png"; $("#owner-avatar").alt=state.profile.name+" profile";
   $("#profile-name").value=state.profile.name; $("#profile-tagline").value=state.profile.tagline;
   $("#footer-location").textContent=state.settings?.location||state.profile.location||"Antipolo City, Rizal, Philippines";
   if(state.settings){
@@ -206,7 +207,7 @@ async function runReport() {
   animateStat($("#report-total"),Math.round(Number(report.totalSales||0)*100),value=>money(value/100));animateStat($("#report-count"),report.completedOrders);
   const methods=Object.entries(report.paymentBreakdown||{});
   $("#report-methods").innerHTML=methods.length?methods.map(([method,amount])=>'<div class="method-row"><span>'+methodName(method)+'</span><b>'+money(amount)+'</b></div>').join(""):'<div class="analytics-empty compact">No verified payments in this date range.</div>';
-  renderAnalytics();
+  renderAnalytics(from,to);
 }
 function salesBucketDate(value){
   const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Manila",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(value));
@@ -243,12 +244,14 @@ function renderSalesChart(){
   const dots=points.map((point,index)=>'<circle class="chart-dot" style="--dot-delay:'+Math.min(index*24,260)+'ms" cx="'+point.x+'" cy="'+point.y+'" r="3.8"><title>'+escapeHtml(labels[index])+': '+escapeHtml(money(values[index]))+'</title></circle>').join("");
   chart.innerHTML='<svg viewBox="0 0 '+width+' '+height+'" preserveAspectRatio="none" role="img" aria-label="Actual paid and completed sales trend">'+ticks+'<path class="chart-area" d="'+area+'"/><path class="chart-line" d="'+path+'" pathLength="1"/>'+dots+axisLabels+'</svg>';
 }
-function renderAnalytics(){
+function renderAnalytics(from=$("#report-from")?.value||todayPht(),to=$("#report-to")?.value||todayPht()){
   renderSalesChart();
-  const paid=state.orders.filter(order=>order.paymentStatus==="PAID"&&order.status==="COMPLETED"),activeContacts=new Set(paid.map(order=>String(order.contactNumber||order.customerName||"").trim().toLowerCase()).filter(Boolean));
-  animateStat($("#analytics-customers"),activeContacts.size);
-  const top=new Map();paid.forEach(order=>(order.items||[]).forEach(item=>top.set(item.name,(top.get(item.name)||0)+Number(item.quantity||0))));
-  const best=[...top.entries()].sort((a,b)=>b[1]-a[1])[0];$("#analytics-bestseller").textContent=best?best[0]+" · "+best[1]:"—";
+  const inRange=state.orders.filter(order=>{const day=reportDateKey(order.createdAt);return day&&day>=from&&day<=to;});
+  const customerKeys=new Set(inRange.map(order=>{const phone=String(order.contactNumber||"").replace(/\D/g,"");const name=String(order.customerName||"").trim().toLowerCase();return phone?"phone:"+phone:name?"name:"+name:"";}).filter(Boolean));
+  animateStat($("#analytics-customers"),customerKeys.size);
+  const completedSales=inRange.filter(order=>order.status==="COMPLETED"&&order.paymentStatus==="PAID"&&!order.simulated),top=new Map();
+  completedSales.forEach(order=>(order.items||[]).forEach(item=>{const name=String(item.name||"").trim(),quantity=Number(item.quantity)||0;if(name&&quantity>0)top.set(name,(top.get(name)||0)+quantity);}));
+  const best=[...top.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))[0],bestSeller=$("#analytics-bestseller");bestSeller.textContent=best?best[0]:"No sales yet";bestSeller.title=best?best[0]+" · "+best[1]+" sold":"No sales yet";bestSeller.setAttribute("aria-label",best?best[0]+", "+best[1]+" sold":"No sales yet");
   const stock=inventoryItems(),tracked=stock.filter(item=>item.kind==="product"),supplies=stock.filter(item=>item.kind==="supply"),noStock=stock.filter(item=>item.quantity===0).length,lowStock=stock.filter(item=>item.quantity>0&&item.quantity<=item.reorder).length,inStock=stock.length-noStock-lowStock;
   const totalStock=Math.max(stock.length,1),availablePct=Math.round(inStock/totalStock*100),lowPct=Math.round(lowStock/totalStock*100),emptyPct=Math.max(0,100-availablePct-lowPct);
   $("#analytics-inventory").innerHTML=stock.length?'<div class="inventory-health"><div><span class="health-dot available"></span><span>In stock</span><b>'+inStock+'</b></div><div><span class="health-dot warning"></span><span>Low stock</span><b>'+lowStock+'</b></div><div><span class="health-dot danger"></span><span>No stock</span><b>'+noStock+'</b></div><div class="health-meter" role="img" aria-label="Inventory status: '+availablePct+' percent in stock, '+lowPct+' percent low, '+emptyPct+' percent out"><span class="available" style="--fill:'+availablePct+'%"></span><span class="warning" style="--fill:'+lowPct+'%"></span><span class="danger" style="--fill:'+emptyPct+'%"></span></div><small>'+tracked.length+' tracked products · '+supplies.length+' supplies</small></div>':'<div class="analytics-empty compact">No inventory records are available.</div>';

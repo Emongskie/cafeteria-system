@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#17110e"><meta name="description" content="Kapeng Barako owner dashboard">
-  <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="/logo-coffee-icon.png" type="image/png" sizes="512x512"><link rel="apple-touch-icon" href="/logo-coffee-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="app.css"><title>Kapeng Barako | Owner dashboard</title>
@@ -11,7 +11,7 @@
 <body class="owner-app">
 <div class="app-shell">
   <aside class="sidebar">
-    <a class="brand" href="#overview"><span class="brand-mark">K</span><span class="brand-copy">Kapeng Barako<small>OWNER DASHBOARD</small></span></a>
+    <a class="brand" href="#overview"><img class="brand-logo" src="/logo-coffee-icon.png" alt="Kapeng Barako logo" width="42" height="42"><span class="brand-copy">Kapeng Barako<small>OWNER DASHBOARD</small></span></a>
     <div class="side-label">SHOP MANAGEMENT</div>
     <nav class="side-nav" aria-label="Owner sections">
       <button class="nav-link active" data-view="overview">▦ <span>Dashboard</span></button>
@@ -24,7 +24,7 @@
       <button class="nav-link" data-view="customers">♙ <span>Customers</span></button>
       <button class="nav-link" data-view="settings">⚙ <span>Settings</span></button>
     </nav>
-    <div class="sidebar-bottom"><div class="staff"><div class="avatar"><img id="owner-avatar" src="icon.svg" alt="Owner"></div><div><b id="owner-name">Owner</b><small>Owner</small></div></div></div>
+    <div class="sidebar-bottom"><div class="staff"><div class="avatar"><img id="owner-avatar" src="/logo-coffee-icon.png" alt="Owner"></div><div><b id="owner-name">Owner</b><small>Owner</small></div></div></div>
   </aside>
   <main class="main-content">
     <header class="topbar"><div class="breadcrumbs">Kapeng Barako <span>/</span> <b id="crumb-view">Dashboard</b></div><div class="top-actions"><span id="today-label"></span><span class="pht-chip">PHT</span><button class="icon-button theme-toggle" id="theme-toggle" type="button" aria-label="Switch theme">☼</button><form action="/logout" method="post" id="logout-form"><input type="hidden" name="_csrf" id="logout-csrf"><button class="secondary-button" type="submit">Sign out</button></form></div></header>
@@ -49,7 +49,7 @@
         <div class="stats-row analytics-stats"><article class="stat-card"><span class="stat-icon gold" aria-hidden="true">₱</span><div><small>Net completed sales</small><b id="report-total">₱0.00</b></div></article><article class="stat-card"><span class="stat-icon sage" aria-hidden="true">✓</span><div><small>Completed transactions</small><b id="report-count">0</b></div></article><article class="stat-card"><span class="stat-icon blush" aria-hidden="true">♙</span><div><small>Customers with orders</small><b id="analytics-customers">0</b></div></article><article class="stat-card"><span class="stat-icon gold" aria-hidden="true">☕</span><div><small>Best seller</small><b id="analytics-bestseller">—</b></div></article></div>
         <div class="dashboard-card analytics-chart-card"><div class="section-heading"><div><h2>Sales performance</h2><p id="analytics-period-label">Daily sales · last 14 days</p></div><span class="analytics-legend"><i></i> Paid &amp; completed</span></div><div id="sales-chart" class="sales-chart" role="img" aria-label="Paid and completed sales chart"></div></div>
         <div class="analytics-lower-grid"><div class="dashboard-card"><div class="section-heading"><div><h2>Payment method breakdown</h2><p>Verified payments in the selected date range</p></div></div><div id="report-methods"></div></div><div class="dashboard-card"><div class="section-heading"><div><h2>Inventory health</h2><p>Current saved product and supply stock</p></div></div><div id="analytics-inventory"></div></div></div>
-        <p class="analytics-source-note">Analytics include saved orders marked Paid and Completed. No sample figures are used.</p>
+        <p class="analytics-source-note">Sales and best seller use paid, completed orders. Customers with orders counts unique customers in the selected date range. No sample figures are used.</p>
       </section>
       <section class="view hidden" id="customers-view"><div class="section-heading page-heading"><div><span class="eyebrow">CUSTOMER DIRECTORY</span><h1>Customers</h1><p>Saved customer profiles remain available alongside each customer's order history.</p></div></div><div class="stats-row customer-stats"><article class="stat-card"><small>Total customers</small><b id="customer-total-count">0</b></article><article class="stat-card"><small>Customer orders</small><b id="customer-total-orders">0</b></article><article class="stat-card"><small>Total paid amount</small><b id="customer-total-spent">₱0.00</b></article></div><div class="customer-tools"><label>Search by order number<input id="customer-search" type="search" placeholder="Enter an order number"></label><label>Sort by<select id="customer-sort"><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="spending">Highest total spending</option></select></label></div><div class="orders-card"><div class="products-table-head customer-table-head"><span>NAME</span><span>CONTACT NUMBER</span><span>ORDER NUMBER</span><span>ORDERS</span><span>TOTAL SPENT</span><span>LAST ORDER</span><span>ACTION</span></div><div id="customers-list"></div><div class="customer-pagination"><span id="customer-page-label">Page 1 of 1</span><button class="table-action" id="customer-page-prev" type="button">Previous</button><button class="table-action" id="customer-page-next" type="button">Next</button></div></div></section>
       <section class="view hidden" id="settings-view"><div class="section-heading page-heading"><div><span class="eyebrow">OWNER ACCOUNT · SHOP SETUP</span><h1>Settings</h1><p>Manage the owner profile, public shop details, alerts, and inventory thresholds.</p></div></div><div class="settings-layout">
