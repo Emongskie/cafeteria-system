@@ -59,7 +59,7 @@ public class OrderService {
             Product product = products.findById(line.productId()).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "A selected product no longer exists"));
             int quantity = line.quantity();
             if (!product.isAvailable()) throw new ResponseStatusException(HttpStatus.CONFLICT, product.getName() + " is unavailable");
-            if (product.getStockQuantity() != null && product.getStockQuantity() < quantities.get(product.getId())) {
+            if (product.getStockQuantity() != null && product.getStockQuantity() < quantities.get(line.productId())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Not enough stock for " + product.getName());
             }
             String size = line.size() == null || line.size().isBlank() ? "Regular" : line.size().trim();
