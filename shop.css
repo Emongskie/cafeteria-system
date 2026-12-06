@@ -21,3 +21,19 @@
 .hero-video-loading{position:absolute;z-index:5;inset:0;display:none;align-items:center;justify-content:center;gap:9px;background:#1b100b66;color:#fff4e8;font-size:10px;letter-spacing:.5px;backdrop-filter:blur(2px)}.hero-video-loading.visible{display:flex}.hero-video-loading span{width:14px;height:14px;border:2px solid #fff7;border-top-color:#e9bc91;border-radius:50%;animation:heroFilmSpin .8s linear infinite}.hero-caption{padding-right:52px}
 @keyframes heroFilmSpin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.hero-video,.hero-image,.hero-slide-toggle,.hero-slide-toggle span{transition:none}.hero-video-loading span{animation:none}}
+
+/* Three-slide cinema controls; footage is assigned only when a customer selects it. */
+.hero-image-wrap.is-video-active .hero-image{opacity:0;transform:scale(.985)}
+.hero-image-wrap.is-video-active .hero-video:not(.is-active){opacity:0;pointer-events:none}
+.hero-video.is-active{opacity:1;transform:scale(1)}
+.hero-slide-arrow{position:absolute;z-index:6;bottom:48px;width:42px;height:42px;display:grid;place-items:center;border:1px solid #fff8;border-radius:50%;background:#f2dfc9e8;color:#392216;box-shadow:0 5px 19px #140b0766;cursor:pointer;backdrop-filter:blur(7px);transition:transform .2s ease,background .2s ease,box-shadow .2s ease}
+.hero-slide-arrow span{font:500 21px/1 'DM Sans',Arial,sans-serif}
+.hero-slide-previous{left:17px}.hero-slide-next{right:17px}
+.hero-slide-arrow:hover{transform:translateY(-2px) scale(1.04);background:#fff3e5;box-shadow:0 9px 23px #140b0780}
+.hero-slide-arrow:focus-visible,.hero-slide-indicators button:focus-visible{outline:2px solid #edc99f;outline-offset:3px}
+.hero-slide-indicators{position:absolute;z-index:7;left:50%;bottom:61px;display:flex;align-items:center;gap:7px;transform:translateX(-50%)}
+.hero-slide-indicators button{width:8px;height:8px;padding:0;border:1px solid #fff9;border-radius:999px;background:#f8ebdb85;cursor:pointer;transition:width .22s ease,background .22s ease,transform .22s ease}
+.hero-slide-indicators button[aria-current="step"]{width:23px;background:#f7ead9;border-color:#f7ead9}
+.hero-caption{padding-left:50px;padding-right:50px}
+@media(max-width:780px){.hero-slide-arrow{bottom:42px;width:38px;height:38px}.hero-slide-previous{left:10px}.hero-slide-next{right:10px}.hero-slide-indicators{bottom:54px}.hero-caption{padding-left:43px;padding-right:43px}}
+@media(prefers-reduced-motion:reduce){.hero-slide-arrow,.hero-slide-indicators button{transition:none}}

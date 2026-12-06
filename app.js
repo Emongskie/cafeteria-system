@@ -32,10 +32,18 @@ function toast(message) { const el=$("#toast"); el.textContent=message; el.class
 function methodName(method) { return ({GCASH:"GCash",MAYA:"Maya",CARD:"Debit / credit card",CASH:"Cash"})[String(method||"").toUpperCase()] || method || "—"; }
 function statusName(value) { return String(value||"Pending").replaceAll("_"," ") === "PENDING PAYMENT" ? "Pending Payment" : String(value||"Pending").replaceAll("_"," "); }
 function badge(value) { const slug=String(value||"pending").toLowerCase().replaceAll("_","-"); return '<span class="status-badge status-'+escapeHtml(slug)+'">'+escapeHtml(statusName(value))+'</span>'; }
+let viewTransitionAnimation=null;
 function setView(view) {
-  document.querySelectorAll(".view").forEach(section=>section.classList.toggle("hidden", section.id !== view+"-view"));
+  const target=$("#"+view+"-view");if(!target)return;
+  const changed=target.classList.contains("hidden");
+  document.querySelectorAll(".view").forEach(section=>section.classList.toggle("hidden",section!==target));
   document.querySelectorAll(".nav-link[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view===view));
   $("#crumb-view").textContent=({overview:"Dashboard",orders:"Orders",history:"Order history",products:"Products",inventory:"Inventory",supplies:"Supplies",reports:"Sales reports",customers:"Customers",settings:"Settings"})[view]||"Dashboard";
+  if(viewTransitionAnimation){viewTransitionAnimation.cancel();viewTransitionAnimation=null;}
+  if(changed&&!window.matchMedia("(prefers-reduced-motion: reduce)").matches){
+    viewTransitionAnimation=target.animate([{opacity:.45,transform:"translateY(9px)"},{opacity:1,transform:"translateY(0)"}],{duration:250,easing:"cubic-bezier(.2,.7,.3,1)"});
+    viewTransitionAnimation.onfinish=()=>{viewTransitionAnimation=null;};
+  }
   history.replaceState({}, "", "#"+view);
 }
 function renderProfile() {
@@ -229,7 +237,7 @@ function renderSalesChart(){
   const path=points.map((point,index)=>(index?"L":"M")+point.x.toFixed(1)+" "+point.y.toFixed(1)).join(" "),area=path+" L "+points.at(-1).x+" "+(pad.top+plotH)+" L "+points[0].x+" "+(pad.top+plotH)+" Z";
   const ticks=[0,.5,1].map(fraction=>{const y=pad.top+plotH*(1-fraction),amount=max*fraction;return '<line class="chart-grid" x1="'+pad.left+'" x2="'+(width-pad.right)+'" y1="'+y+'" y2="'+y+'"/><text class="chart-y-label" x="'+(pad.left-10)+'" y="'+(y+4)+'" text-anchor="end">'+escapeHtml(money(amount).replace("PHP","₱"))+'</text>';}).join("");
   const labelEvery=mode==="day"?2:1,axisLabels=points.map((point,index)=>index%labelEvery===0||index===points.length-1?'<text class="chart-x-label" x="'+point.x+'" y="'+(height-12)+'" text-anchor="middle">'+escapeHtml(labels[index])+'</text>':"").join("");
-  const dots=points.map((point,index)=>'<circle class="chart-dot" cx="'+point.x+'" cy="'+point.y+'" r="3.8"><title>'+escapeHtml(labels[index])+': '+escapeHtml(money(values[index]))+'</title></circle>').join("");
+  const dots=points.map((point,index)=>'<circle class="chart-dot" style="--dot-delay:'+Math.min(index*24,260)+'ms" cx="'+point.x+'" cy="'+point.y+'" r="3.8"><title>'+escapeHtml(labels[index])+': '+escapeHtml(money(values[index]))+'</title></circle>').join("");
   chart.innerHTML='<svg viewBox="0 0 '+width+' '+height+'" preserveAspectRatio="none" role="img" aria-label="Actual paid and completed sales trend">'+ticks+'<path class="chart-area" d="'+area+'"/><path class="chart-line" d="'+path+'" pathLength="1"/>'+dots+axisLabels+'</svg>';
 }
 function renderAnalytics(){
@@ -239,7 +247,8 @@ function renderAnalytics(){
   const top=new Map();paid.forEach(order=>(order.items||[]).forEach(item=>top.set(item.name,(top.get(item.name)||0)+Number(item.quantity||0))));
   const best=[...top.entries()].sort((a,b)=>b[1]-a[1])[0];$("#analytics-bestseller").textContent=best?best[0]+" · "+best[1]:"—";
   const stock=inventoryItems(),tracked=stock.filter(item=>item.kind==="product"),supplies=stock.filter(item=>item.kind==="supply"),noStock=stock.filter(item=>item.quantity===0).length,lowStock=stock.filter(item=>item.quantity>0&&item.quantity<=item.reorder).length,inStock=stock.length-noStock-lowStock;
-  $("#analytics-inventory").innerHTML=stock.length?'<div class="inventory-health"><div><span class="health-dot available"></span><span>In stock</span><b>'+inStock+'</b></div><div><span class="health-dot warning"></span><span>Low stock</span><b>'+lowStock+'</b></div><div><span class="health-dot danger"></span><span>No stock</span><b>'+noStock+'</b></div><small>'+tracked.length+' tracked products · '+supplies.length+' supplies</small></div>':'<div class="analytics-empty compact">No inventory records are available.</div>';
+  const totalStock=Math.max(stock.length,1),availablePct=Math.round(inStock/totalStock*100),lowPct=Math.round(lowStock/totalStock*100),emptyPct=Math.max(0,100-availablePct-lowPct);
+  $("#analytics-inventory").innerHTML=stock.length?'<div class="inventory-health"><div><span class="health-dot available"></span><span>In stock</span><b>'+inStock+'</b></div><div><span class="health-dot warning"></span><span>Low stock</span><b>'+lowStock+'</b></div><div><span class="health-dot danger"></span><span>No stock</span><b>'+noStock+'</b></div><div class="health-meter" role="img" aria-label="Inventory status: '+availablePct+' percent in stock, '+lowPct+' percent low, '+emptyPct+' percent out"><span class="available" style="--fill:'+availablePct+'%"></span><span class="warning" style="--fill:'+lowPct+'%"></span><span class="danger" style="--fill:'+emptyPct+'%"></span></div><small>'+tracked.length+' tracked products · '+supplies.length+' supplies</small></div>':'<div class="analytics-empty compact">No inventory records are available.</div>';
 }
 let confirmationResolver=null;
 function confirmAction(title,message,acceptLabel="Confirm",danger=false){

@@ -188,21 +188,45 @@ async function showOrderConfirmation(orderNumber) {
   state.cart.clear(); $("#customer-name").value = ""; $("#customer-phone").value = ""; $("#customer-instructions").value = ""; renderCart();
 }
 fetch("/api/public/business").then(r=>r.ok?r.json():null).then(business=>{if(business){$("#business-name").textContent=business.name;$("#business-owner").textContent=business.ownerName;$("#business-location").textContent=business.location;$("#business-days").textContent=business.businessDays;$("#business-hours").textContent=business.businessHours;$("#business-telephone b").textContent=business.telephone;$("#business-mobile b").textContent=business.mobile;$("#business-telephone").href="tel:"+business.telephone.replace(/[^\d+]/g,"");$("#business-mobile").href="tel:"+business.mobile.replace(/[^\d+]/g,"");}}).catch(()=>{});
-const heroWrap=$(".hero-image-wrap"),heroVideo=$("#hero-video"),heroToggle=$("#hero-slide-toggle");
-let heroVideoLoaded=false,heroVideoFailed=false;
-function setHeroVideoSlide(active){
-  heroWrap.classList.toggle("is-video-active",active);heroToggle.setAttribute("aria-pressed",String(active));
-  heroToggle.setAttribute("aria-label",active?"Return to coffee image":"Play coffee video");heroToggle.querySelector("span").textContent=active?"←":"→";
-  $("#hero-slide-number").textContent=active?"02 / 02":"01 / 02";$("#hero-slide-caption").textContent=active?"A FRESHLY POURED CUP":"BREWED IN ANTIPOLO";
+const heroWrap=$(".hero-image-wrap"),heroImage=$(".hero-image"),heroVideo=$("#hero-video"),heroCommercial=$("#hero-commercial-video"),heroLoading=$("#hero-video-loading");
+const heroSlides=[{caption:"BREWED IN ANTIPOLO",video:null},{caption:"A FRESHLY POURED CUP",video:heroVideo,src:"/coffee-pour.mp4"},{caption:"KAPENG BARAKO · PARA SA PUSO",video:heroCommercial,src:"/coffee-commercial.mp4"}];
+let activeHeroSlide=0;
+function updateHeroSlide(index){
+  activeHeroSlide=(index+heroSlides.length)%heroSlides.length;
+  const slide=heroSlides[activeHeroSlide];
+  heroWrap.dataset.slide=String(activeHeroSlide);
+  heroWrap.classList.toggle("is-video-active",activeHeroSlide!==0);
+  heroImage.setAttribute("aria-hidden",String(activeHeroSlide!==0));
+  [heroVideo,heroCommercial].forEach(video=>video.classList.toggle("is-active",video===slide.video));
+  document.querySelectorAll("[data-hero-slide]").forEach(dot=>{
+    const selected=Number(dot.dataset.heroSlide)===activeHeroSlide;
+    if(selected)dot.setAttribute("aria-current","step");else dot.removeAttribute("aria-current");
+  });
+  $("#hero-slide-number").textContent=String(activeHeroSlide+1).padStart(2,"0")+" / 03";
+  $("#hero-slide-caption").textContent=slide.caption;
+  [heroVideo,heroCommercial].forEach(video=>{
+    if(video!==slide.video){video.pause();try{video.currentTime=0;}catch{}}
+  });
+  heroLoading.classList.remove("visible");
+  if(!slide.video)return;
+  slide.video.muted=true;slide.video.loop=false;try{slide.video.currentTime=0;}catch{}
+  if(!slide.video.getAttribute("src")){slide.video.src=slide.src;slide.video.load();}
+  heroLoading.classList.add("visible");
+  slide.video.play().catch(()=>{
+    if(slide.video===heroSlides[activeHeroSlide].video){
+      updateHeroSlide(0);toast("The coffee film could not play. The original photo is still here.");
+    }
+  });
 }
-heroVideo.addEventListener("loadeddata",()=>{$("#hero-video-loading").classList.remove("visible");heroVideoLoaded=true;if(!heroWrap.classList.contains("is-video-active"))heroVideo.currentTime=0;});
-heroVideo.addEventListener("waiting",()=>$("#hero-video-loading").classList.add("visible"));
-heroVideo.addEventListener("playing",()=>$("#hero-video-loading").classList.remove("visible"));
-heroVideo.addEventListener("error",()=>{$("#hero-video-loading").classList.remove("visible");heroVideoFailed=true;setHeroVideoSlide(false);toast("The coffee film could not load. The original photo is still here.");});
-heroToggle.addEventListener("click",async()=>{
-  if(heroWrap.classList.contains("is-video-active")){heroVideo.pause();try{heroVideo.currentTime=0;}catch{}setHeroVideoSlide(false);return;}
-  if(heroVideoFailed)return;
-  if(!heroVideoLoaded){heroVideo.src="/coffee-pour.mp4";heroVideo.load();}
-  setHeroVideoSlide(true);$("#hero-video-loading").classList.add("visible");
-  try{await heroVideo.play();}catch{heroVideoFailed=true;setHeroVideoSlide(false);$("#hero-video-loading").classList.remove("visible");toast("The coffee film could not play. The original photo is still here.");}
+function showHeroVideoError(video){
+  if(video===heroSlides[activeHeroSlide].video){heroLoading.classList.remove("visible");updateHeroSlide(0);toast("The coffee film could not load. The original photo is still here.");}
+}
+[heroVideo,heroCommercial].forEach(video=>{
+  video.addEventListener("loadeddata",()=>{if(video===heroSlides[activeHeroSlide].video)heroLoading.classList.remove("visible");});
+  video.addEventListener("waiting",()=>{if(video===heroSlides[activeHeroSlide].video)heroLoading.classList.add("visible");});
+  video.addEventListener("playing",()=>{if(video===heroSlides[activeHeroSlide].video)heroLoading.classList.remove("visible");});
+  video.addEventListener("error",()=>showHeroVideoError(video));
 });
+$("#hero-slide-previous").addEventListener("click",()=>updateHeroSlide(activeHeroSlide-1));
+$("#hero-slide-next").addEventListener("click",()=>updateHeroSlide(activeHeroSlide+1));
+document.querySelectorAll("[data-hero-slide]").forEach(dot=>dot.addEventListener("click",()=>updateHeroSlide(Number(dot.dataset.heroSlide))));

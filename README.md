@@ -95,3 +95,7 @@ Payment rows are created with each order. Simulated online statuses are selected
 ## Homepage coffee video credit
 
 The homepage's second hero slide uses Mixkit stock video clip 43941, `Pouring coffee in a cup`, downloaded in 720p. The clip is used as an integrated website hero asset under the Mixkit Stock Video Free License: https://mixkit.co/free-stock-video/pouring-coffee-in-a-cup-43941/ (license: https://mixkit.co/license/).
+
+## Homepage coffee commercial credits
+
+The 60-second third hero slide is an edited video using Mixkit stock video `Video sequence related to coffee` (4980), `Latte art` (810), and `Woman drinking coffee in a cafe` (223), plus the Mixkit music track `Our Journey` by Michael Ramir C. Footage is under the [Mixkit Stock Video Free License](https://mixkit.co/license/modal/videoFree/) and the music is under the [Mixkit Stock Music Free License](https://mixkit.co/license/modal/musicFree/). The edit includes warm color grading, crossfades, custom captions, and a manually typeset Kapeng Barako end card. It is an assembled stock-footage commercial, not AI-generated footage.
