@@ -35,13 +35,19 @@ public class ShopSettingsService {
         return dto(saved);
     }
 
+    @Transactional
+    public void updateOwnerName(String name) {
+        ShopSettings saved=settings.findById(SETTINGS_ID).orElseGet(this::createDefault);
+        saved.updateOwnerName(name);
+    }
+
     private ShopSettings createDefault() {
         return settings.save(new ShopSettings("Kapeng Barako", "Antipolo City, Rizal, Philippines",
             "(02) 8123 4567", "09459608326", "Monday – Saturday", "8:00 AM – 8:00 PM"));
     }
 
     private static SettingsDto dto(ShopSettings s) {
-        return new SettingsDto(s.getShopName(),s.getLocation(),s.getTelephone(),s.getMobile(),s.getBusinessDays(),s.getBusinessHours(),
+        return new SettingsDto(s.getShopName(),s.getOwnerName(),s.getLocation(),s.getTelephone(),s.getMobile(),s.getBusinessDays(),s.getBusinessHours(),
             s.isLowStockNotifications(),s.isOutOfStockNotifications(),s.isNewOrderNotifications(),s.isPaymentNotifications());
     }
 }

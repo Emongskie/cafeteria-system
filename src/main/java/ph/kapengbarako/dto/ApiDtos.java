@@ -52,7 +52,7 @@ public final class ApiDtos {
     public record CustomerDetailsDto(CustomerDto customer, List<OrderDto> orders) {}
     public record BusinessDto(String name, String tagline, String ownerName, String location, String telephone,
                               String mobile, String businessDays, String businessHours) {}
-    public record SettingsDto(String shopName, String location, String telephone, String mobile,
+    public record SettingsDto(String shopName, String ownerName, String location, String telephone, String mobile,
                               String businessDays, String businessHours, boolean lowStockNotifications,
                               boolean outOfStockNotifications, boolean newOrderNotifications,
                               boolean paymentNotifications) {}

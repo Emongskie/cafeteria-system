@@ -26,9 +26,7 @@ public class ProfileService {
     public OwnerDto get() { return dto(profiles.findById(1L).orElse(new OwnerProfile("Owner", "Para sa puso mong ginago.", "/icon.svg"))); }
     public BusinessDto business() {
         var owner = get(); SettingsDto settings = shopSettings.get();
-        String ownerName = owner.name() == null || owner.name().isBlank() || "Owner".equalsIgnoreCase(owner.name())
-            ? "Mark Justine C. Heguellina" : owner.name();
-        return new BusinessDto(settings.shopName(), owner.tagline(), ownerName, settings.location(), settings.telephone(),
+        return new BusinessDto(settings.shopName(), owner.tagline(), settings.ownerName(), settings.location(), settings.telephone(),
             settings.mobile(), settings.businessDays(), settings.businessHours());
     }
     @Transactional
@@ -36,6 +34,7 @@ public class ProfileService {
         OwnerProfile profile = profiles.findById(1L).orElseGet(() -> profiles.save(new OwnerProfile(input.name(), input.tagline(), "/icon.svg")));
         profile.update(input.name().trim(), input.tagline().trim());
         profile.updateLocation(input.location());
+        shopSettings.updateOwnerName(profile.getName());
         activities.save(new ActivityLog("Updated owner profile", Instant.now(clock)));
         return dto(profile);
     }
