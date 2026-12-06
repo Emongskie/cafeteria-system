@@ -90,7 +90,7 @@ class OrderServiceTest {
     @Test void onlineCheckoutDoesNotCreateAnOrderWithoutCredentials() {
         when(payMongo.configured()).thenReturn(false);
         var error = assertThrows(ResponseStatusException.class, () -> service.create(
-            request("MAYA", List.of(new OrderLineInput(1L, 1, "Regular"))));
+            request("MAYA", List.of(new OrderLineInput(1L, 1, "Regular")))));
         assertEquals(503, error.getStatusCode().value());
         verify(orders, never()).saveAndFlush(any());
     }
@@ -107,3 +107,4 @@ class OrderServiceTest {
         verify(orders, never()).saveAndFlush(any());
     }
 }
+
