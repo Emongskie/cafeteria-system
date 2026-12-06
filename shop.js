@@ -11,6 +11,8 @@ const photoByCategory = category => {
 };
 function photoFor(product) {
   const image = product.imageUrl || "";
+  // This existing production media row is the owner's portrait; use a coffee image on the public shop.
+  if (image === "/api/media/4") return photoByCategory(product.category);
   if (/^\/api\/media\/\d+$/.test(image)) return image.replace("/api/media/", "/api/public/media/");
   return image || photoByCategory(product.category);
 }

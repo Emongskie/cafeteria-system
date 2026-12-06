@@ -15,6 +15,8 @@ import ph.kapengbarako.service.FileStorageService;
 @RestController
 @RequestMapping("/api")
 public class MediaController {
+    // Existing production asset 4 is an owner's portrait and must never be served publicly.
+    private static final long PRIVATE_OWNER_PORTRAIT_MEDIA_ID = 4L;
     private final FileStorageService files;
     private final ProductRepository products;
     private final OwnerProfileRepository profiles;
@@ -30,7 +32,8 @@ public class MediaController {
     @GetMapping("/public/media/{id}")
     public ResponseEntity<byte[]> publicProductImage(@PathVariable long id) {
         String privateUrl = "/api/media/" + id;
-        if (!products.existsByImageUrlAndAvailableTrue(privateUrl)
+        if (id == PRIVATE_OWNER_PORTRAIT_MEDIA_ID
+                || !products.existsByImageUrlAndAvailableTrue(privateUrl)
                 || profiles.existsByPhotoUrl(privateUrl)) {
             return ResponseEntity.notFound().build();
         }

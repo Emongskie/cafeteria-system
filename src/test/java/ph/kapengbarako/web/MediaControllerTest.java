@@ -38,6 +38,14 @@ class MediaControllerTest {
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
     }
 
+    @Test void keepsTheKnownProductionOwnerPortraitPrivateEvenWhenLinkedAsAProductImage() {
+        when(products.existsByImageUrlAndAvailableTrue("/api/media/4")).thenReturn(true);
+
+        var response = controller.publicProductImage(4);
+
+        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+    }
+
     @Test void doesNotServeMediaThatIsNotReferencedByAnAvailableProduct() {
         when(products.existsByImageUrlAndAvailableTrue("/api/media/12")).thenReturn(false);
 
