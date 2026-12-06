@@ -19,7 +19,7 @@ public class SeedData {
         return args -> {
             if (products.count() == 0) {
                 List<Product> starter = List.of(
-                    new Product("Kapeng Barako", "Coffee", "Strong Batangas coffee, served hot.", new BigDecimal("70.00"), null, true, null),
+                    new Product("Kapeng Barako", "Coffee", "Bold Barako coffee, served hot.", new BigDecimal("70.00"), null, true, null),
                     new Product("Cappuccino", "Coffee", "Espresso with silky steamed milk.", new BigDecimal("85.00"), null, true, null),
                     new Product("Iced Latte", "Coffee", "Chilled espresso and fresh milk.", new BigDecimal("95.00"), null, true, null),
                     new Product("Iced Americano", "Coffee", "Double espresso over ice.", new BigDecimal("80.00"), null, true, null),
@@ -32,7 +32,7 @@ public class SeedData {
                 products.saveAll(starter);
             }
             if (!profiles.existsById(1L)) {
-                profiles.save(new OwnerProfile("Mark De Salsal", "Para sa puso mong ginago.", "/icon.svg"));
+                profiles.save(new OwnerProfile("Owner", "Para sa puso mong ginago.", "/icon.svg"));
             }
         };
     }

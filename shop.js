@@ -25,7 +25,9 @@ function renderProducts() {
   $("#menu-count").textContent = products.length + (products.length === 1 ? " item" : " items") + " · made fresh for you";
   $("#product-grid").innerHTML = products.length ? products.map(product => {
     const soldOut = product.stockQuantity != null && product.stockQuantity <= 0;
-    return '<article class="product-card"><div class="product-photo-wrap"><img class="product-photo" src="' + escapeHtml(photoFor(product)) + '" alt="' + escapeHtml(product.name) + '" loading="lazy"><span class="photo-tag">' + escapeHtml(product.category || "Made fresh") + '</span></div><div class="product-info"><div class="product-title-row"><h3>' + escapeHtml(product.name) + '</h3><span class="product-price">' + money(product.price) + '</span></div><p class="product-description">' + escapeHtml(product.description || "A little comfort, freshly prepared.") + '</p><button class="product-action" type="button" data-add="' + Number(product.id) + '"' + (soldOut ? " disabled" : "") + '>' + (soldOut ? "Sold out" : "Add to bag  +") + '</button></div></article>';
+    const sizes = product.sizes?.length ? product.sizes : ["Regular"];
+    const sizePicker = sizes.length > 1 ? '<label class="product-size-label">Size<select class="product-size" aria-label="Choose size for ' + escapeHtml(product.name) + '">' + sizes.map(size => '<option value="' + escapeHtml(size) + '">' + escapeHtml(size) + '</option>').join("") + '</select></label>' : '<small class="product-size-single">' + escapeHtml(sizes[0]) + '</small>';
+    return '<article class="product-card"><div class="product-photo-wrap"><img class="product-photo" src="' + escapeHtml(photoFor(product)) + '" alt="' + escapeHtml(product.name) + '" loading="lazy"><span class="photo-tag">' + escapeHtml(product.category || "Made fresh") + '</span></div><div class="product-info"><div class="product-title-row"><h3>' + escapeHtml(product.name) + '</h3><span class="product-price">' + money(product.price) + '</span></div><p class="product-description">' + escapeHtml(product.description || "A little comfort, freshly prepared.") + '</p>' + sizePicker + '<button class="product-action" type="button" data-add="' + Number(product.id) + '"' + (soldOut ? " disabled" : "") + '>' + (soldOut ? "Sold out" : "Add to bag  +") + '</button></div></article>';
   }).join("") : '<div class="menu-loading">We’re preparing this part of the menu. Please check back soon.</div>';
 }
 function renderCart() {
@@ -34,21 +36,23 @@ function renderCart() {
   const total = rows.reduce((sum, row) => sum + Number(row.product.price) * row.quantity, 0);
   $("#cart-count").textContent = count; $("#bag-count").textContent = count; $("#bag-total").textContent = money(total);
   $("#checkout-submit").disabled = rows.length === 0;
-  $("#bag-items").innerHTML = rows.length ? rows.map(({ product, quantity }) =>
-    '<div class="bag-row"><img src="' + escapeHtml(photoFor(product)) + '" alt=""><span><b>' + escapeHtml(product.name) + '</b><small>' + money(product.price) + ' each</small><span class="bag-qty"><button type="button" data-step="-1" data-id="' + Number(product.id) + '" aria-label="Remove one">−</button><span>' + quantity + '</span><button type="button" data-step="1" data-id="' + Number(product.id) + '" aria-label="Add one">+</button></span></span><b class="bag-price">' + money(Number(product.price) * quantity) + '</b></div>'
+  $("#bag-items").innerHTML = rows.length ? rows.map(({ product, quantity, size, key }) =>
+    '<div class="bag-row"><img src="' + escapeHtml(photoFor(product)) + '" alt=""><span><b>' + escapeHtml(product.name) + '</b><small>' + escapeHtml(size) + ' · ' + money(product.price) + ' each</small><span class="bag-qty"><button type="button" data-step="-1" data-key="' + escapeHtml(key) + '" aria-label="Remove one">−</button><span>' + quantity + '</span><button type="button" data-step="1" data-key="' + escapeHtml(key) + '" aria-label="Add one">+</button></span></span><b class="bag-price">' + money(Number(product.price) * quantity) + '</b></div>'
   ).join("") : '<p class="bag-empty">Your bag is waiting for something lovely.</p>';
 }
-function addToBag(id) {
+function addToBag(id, size) {
   const product = state.products.find(p => Number(p.id) === Number(id));
   if (!product) return;
-  const row = state.cart.get(Number(id));
-  state.cart.set(Number(id), { product, quantity: (row?.quantity || 0) + 1 });
+  const pickedSize = size || product.sizes?.[0] || "Regular";
+  const key = Number(id) + ":" + pickedSize;
+  const row = state.cart.get(key);
+  state.cart.set(key, { key, product, size: pickedSize, quantity: (row?.quantity || 0) + 1 });
   renderCart(); toast(product.name + " added to your bag.");
 }
-function changeQuantity(id, step) {
-  const row = state.cart.get(Number(id)); if (!row) return;
+function changeQuantity(key, step) {
+  const row = state.cart.get(key); if (!row) return;
   row.quantity += Number(step);
-  if (row.quantity <= 0) state.cart.delete(Number(id));
+  if (row.quantity <= 0) state.cart.delete(key);
   renderCart();
 }
 async function loadMenu() {
@@ -73,18 +77,17 @@ async function placeOrder(event) {
       method: "POST", credentials: "same-origin",
       headers: { "Content-Type": "application/json", "X-XSRF-TOKEN": csrf.token },
       body: JSON.stringify({
-        items: rows.map(({ product, quantity }) => ({ productId: Number(product.id), quantity })),
+        items: rows.map(({ product, quantity, size }) => ({ productId: Number(product.id), quantity, size })),
         paymentMethod: state.payment,
-        customerName: $("#customer-name").value.trim() || null
+        customerName: $("#customer-name").value.trim(),
+        contactNumber: $("#customer-phone").value.trim(),
+        instructions: $("#customer-instructions").value.trim() || null
       })
     });
     const order = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(order.message || "We couldn’t place that order. Please try again.");
-    $("#cart-dialog").close();
-    $("#success-order").textContent = order.orderNumber + " · " + money(order.total) + " · " + order.items.reduce((n, item) => n + item.quantity, 0) + " items";
-    $("#success-dialog").showModal();
-    state.cart.clear(); $("#customer-name").value = ""; renderCart();
-    await loadMenu().catch(() => {});
+    if (order.checkoutUrl) { location.assign(order.checkoutUrl); return; }
+    throw new Error("Secure payment checkout was not created. No payment was taken.");
   } catch (errorValue) {
     error.textContent = errorValue.message || "We couldn’t place that order. Please try again.";
   } finally {
@@ -101,10 +104,10 @@ $("#category-tabs").addEventListener("click", event => {
   state.category = button.dataset.category; renderTabs(); renderProducts();
 });
 $("#product-grid").addEventListener("click", event => {
-  const button = event.target.closest("[data-add]"); if (button) addToBag(button.dataset.add);
+  const button = event.target.closest("[data-add]"); if (button) addToBag(button.dataset.add, button.closest(".product-info").querySelector(".product-size")?.value);
 });
 $("#bag-items").addEventListener("click", event => {
-  const button = event.target.closest("[data-step]"); if (button) changeQuantity(button.dataset.id, button.dataset.step);
+  const button = event.target.closest("[data-step]"); if (button) changeQuantity(button.dataset.key, button.dataset.step);
 });
 document.querySelectorAll("[data-close-success]").forEach(button => button.addEventListener("click", () => $("#success-dialog").close()));
 document.querySelectorAll("[data-payment]").forEach(button => button.addEventListener("click", () => {
@@ -128,3 +131,39 @@ loadMenu().catch(() => {
   $("#product-grid").innerHTML = '<div class="menu-loading">The menu is taking a coffee break. Please try again in a moment.</div>';
   toast("We couldn’t load the menu.");
 });
+async function showOrderConfirmation(orderNumber) {
+  const order = await fetch("/api/public/orders/" + encodeURIComponent(orderNumber), { credentials: "same-origin" }).then(r => r.ok ? r.json() : Promise.reject(new Error("Order not found")));
+  const title = $("#confirmation-title"); const message = $("#confirmation-message");
+  const verifiedPaid = order.paymentStatus === "PAID" && !order.demoPayment;
+  title.textContent = verifiedPaid ? "Your order has been successfully placed!" : "We’re confirming your payment.";
+  message.textContent = verifiedPaid ? "Your order is in the queue. You can save or print this receipt." : "PayMongo has not confirmed this payment yet. Keep your order number for reference.";
+  $("#success-order").innerHTML = '<b>' + escapeHtml(order.orderNumber) + '</b><br>' + escapeHtml(order.customerName || "Customer") + ' · ' + escapeHtml(order.contactNumber || "") + '<br>' + new Intl.DateTimeFormat("en-PH", { dateStyle:"medium", timeStyle:"short", timeZone:"Asia/Manila" }).format(new Date(order.createdAt)) + ' PHT<br>' + order.items.map(item => escapeHtml(item.name) + ' · ' + escapeHtml(item.size) + ' × ' + item.quantity + ' · ' + money(item.lineTotal)).join("<br>") + '<br><b>Total · ' + money(order.total) + '</b><br>' + escapeHtml(order.paymentMethod) + ' · ' + escapeHtml(order.paymentStatus);
+  const receipt = "/api/public/orders/" + encodeURIComponent(order.orderNumber) + "/receipt";
+  $("#customer-download-receipt").href = receipt;
+  $("#customer-download-receipt").hidden = !verifiedPaid;
+  $("#customer-print-receipt").hidden = !verifiedPaid;
+  $("#customer-print-receipt").onclick = () => window.open(receipt + "?download=false", "_blank", "noopener");
+  $("#success-dialog").showModal();
+  state.cart.clear(); $("#customer-name").value = ""; $("#customer-phone").value = ""; $("#customer-instructions").value = ""; renderCart();
+}
+async function handlePaymentReturn() {
+  const params = new URLSearchParams(location.search);
+  const action = params.get("payment"); const orderNumber = params.get("order");
+  if (!action || !orderNumber) return;
+  history.replaceState({}, "", location.pathname);
+  if (action === "cancel") {
+    const csrf = await fetch("/api/csrf", { credentials:"same-origin" }).then(r => r.json()).catch(() => null);
+    if (csrf) await fetch("/api/public/orders/" + encodeURIComponent(orderNumber) + "/cancel", { method:"POST", credentials:"same-origin", headers:{"X-XSRF-TOKEN":csrf.token} });
+    toast("Checkout canceled. The unpaid order was retained for records."); return;
+  }
+  for (let attempt=0; attempt<20; attempt++) {
+    try {
+      const order = await fetch("/api/public/orders/" + encodeURIComponent(orderNumber), { credentials:"same-origin" }).then(r => r.ok ? r.json() : Promise.reject());
+      if (order.paymentStatus === "PAID" && !order.demoPayment) { await showOrderConfirmation(orderNumber); return; }
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 1500));
+  }
+  await showOrderConfirmation(orderNumber).catch(() => toast("We could not load the order status. Keep your order number: " + orderNumber));
+}
+fetch("/api/public/business").then(r=>r.ok?r.json():null).then(business=>{if(business){$("#business-location").textContent=business.location;}}).catch(()=>{});
+handlePaymentReturn();

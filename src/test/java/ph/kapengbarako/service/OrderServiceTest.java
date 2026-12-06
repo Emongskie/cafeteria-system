@@ -1,10 +1,10 @@
 package ph.kapengbarako.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.never;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -42,7 +42,11 @@ class OrderServiceTest {
     @BeforeEach void setUp() {
         service = new OrderService(orders, products, payments, activity, payMongo,
             Clock.fixed(Instant.parse("2026-12-05T04:00:00Z"), ZoneId.of("Asia/Manila")));
-        product = new Product("Kapeng Barako", "Coffee", "Batangas coffee", new BigDecimal("75.50"), null, true, 10);
+        product = new Product("Kapeng Barako", "Coffee", "Antipolo coffee", new BigDecimal("75.50"), null, true, 10);
+    }
+
+    private CreateOrderRequest request(String method, List<OrderLineInput> items) {
+        return new CreateOrderRequest(items, method, null, "Test Customer", "TEST-CONTACT", "Less sugar");
     }
 
     private void stubOrderPersistence() {
@@ -51,14 +55,21 @@ class OrderServiceTest {
         when(payments.save(any())).thenAnswer(call -> call.getArgument(0));
     }
 
-    @Test void cashOrderIsPaidAndKeepsThePriceSnapshot() {
+    @Test void customerOrderRequiresVerifiedGatewayPaymentAndKeepsOrderDetails() {
         stubOrderPersistence();
-        var result = service.create(new CreateOrderRequest(List.of(new OrderLineInput(1L, 2)), "CASH", new BigDecimal("200.00"), "Ana"));
+        when(payMongo.configured()).thenReturn(true);
+        when(payMongo.createCheckout(any(ShopOrder.class), org.mockito.ArgumentMatchers.eq("GCASH")))
+            .thenReturn(new PayMongoService.Checkout("cs_test_123", "https://checkout.paymongo.com/test"));
+        var result = service.create(request("GCASH", List.of(new OrderLineInput(1L, 2, "Regular"))));
 
-        assertEquals("PAID", result.paymentStatus());
-        assertEquals("COMPLETED", result.status());
+        assertEquals("PENDING", result.paymentStatus());
+        assertEquals("PENDING_PAYMENT", result.status());
+        assertEquals("Test Customer", result.customerName());
+        assertEquals("TEST-CONTACT", result.contactNumber());
+        assertEquals("Less sugar", result.instructions());
         assertEquals(new BigDecimal("151.00"), result.total());
-        assertEquals(new BigDecimal("49.00"), result.changeAmount());
+        assertFalse(result.demoPayment());
+        assertEquals("Regular", result.items().getFirst().size());
         assertEquals(new BigDecimal("75.50"), result.items().getFirst().unitPrice());
     }
 
@@ -68,7 +79,7 @@ class OrderServiceTest {
         when(payMongo.createCheckout(any(ShopOrder.class), org.mockito.ArgumentMatchers.eq("GCASH")))
             .thenReturn(new PayMongoService.Checkout("cs_test_123", "https://checkout.paymongo.com/test"));
 
-        var result = service.create(new CreateOrderRequest(List.of(new OrderLineInput(1L, 1)), "GCASH", null, "Ana"));
+        var result = service.create(request("GCASH", List.of(new OrderLineInput(1L, 1, "Regular"))));
 
         assertEquals("PENDING", result.paymentStatus());
         assertEquals("PENDING_PAYMENT", result.status());
@@ -79,15 +90,19 @@ class OrderServiceTest {
     @Test void onlineCheckoutDoesNotCreateAnOrderWithoutCredentials() {
         when(payMongo.configured()).thenReturn(false);
         var error = assertThrows(ResponseStatusException.class, () -> service.create(
-            new CreateOrderRequest(List.of(new OrderLineInput(1L, 1)), "MAYA", null, null)));
+            request("MAYA", List.of(new OrderLineInput(1L, 1, "Regular"))));
         assertEquals(503, error.getStatusCode().value());
         verify(orders, never()).saveAndFlush(any());
     }
 
-    @Test void combinesRepeatedCartLinesBeforeCheckingStock() {
+    @Test void rejectsCashAndCombinesRepeatedCartLinesBeforeCheckingStock() {
+        when(payMongo.configured()).thenReturn(true);
+        var cashError = assertThrows(ResponseStatusException.class, () -> service.create(request("CASH", List.of(new OrderLineInput(1L,1,"Regular")))));
+        assertEquals(400, cashError.getStatusCode().value());
         when(products.findById(1L)).thenReturn(Optional.of(product));
+        when(payMongo.configured()).thenReturn(true);
         var error = assertThrows(ResponseStatusException.class, () -> service.create(new CreateOrderRequest(
-            List.of(new OrderLineInput(1L, 6), new OrderLineInput(1L, 5)), "CASH", new BigDecimal("1000.00"), null)));
+            List.of(new OrderLineInput(1L, 6, "Regular"), new OrderLineInput(1L, 5, "Regular")), "GCASH", null, "Test Customer", "TEST-CONTACT", null)));
         assertEquals(409, error.getStatusCode().value());
         verify(orders, never()).saveAndFlush(any());
     }

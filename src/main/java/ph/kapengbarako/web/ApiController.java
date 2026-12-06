@@ -2,6 +2,7 @@ package ph.kapengbarako.web;
 
 import jakarta.validation.Valid;
 import java.util.List;
+import java.time.LocalDate;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -25,12 +26,15 @@ import ph.kapengbarako.dto.ApiDtos.PaymentDto;
 import ph.kapengbarako.dto.ApiDtos.ProductDto;
 import ph.kapengbarako.dto.ApiDtos.ProductInput;
 import ph.kapengbarako.dto.ApiDtos.ProfileInput;
+import ph.kapengbarako.dto.ApiDtos.OrderStatusInput;
+import ph.kapengbarako.dto.ApiDtos.SupplyInput;
 import ph.kapengbarako.service.DashboardService;
 import ph.kapengbarako.service.FileStorageService;
 import ph.kapengbarako.service.OrderService;
 import ph.kapengbarako.service.ProductService;
 import ph.kapengbarako.service.ProfileService;
 import ph.kapengbarako.service.ReceiptService;
+import ph.kapengbarako.service.SupplyService;
 
 @RestController
 @RequestMapping("/api")
@@ -41,14 +45,16 @@ public class ApiController {
     private final DashboardService dashboard;
     private final ReceiptService receipts;
     private final FileStorageService files;
+    private final SupplyService supplies;
     public ApiController(ProductService products, OrderService orders, ProfileService profiles,
-                         DashboardService dashboard, ReceiptService receipts, FileStorageService files) {
+                         DashboardService dashboard, ReceiptService receipts, FileStorageService files, SupplyService supplies) {
         this.products = products; this.orders = orders; this.profiles = profiles; this.dashboard = dashboard;
-        this.receipts = receipts; this.files = files;
+        this.receipts = receipts; this.files = files; this.supplies = supplies;
     }
 
     @GetMapping("/products") public List<ProductDto> productList(@RequestParam(defaultValue="false") boolean includeUnavailable) { return products.list(includeUnavailable); }
     @GetMapping("/public/products") public List<ProductDto> publicProductList() { return products.list(false); }
+    @GetMapping("/public/business") public ph.kapengbarako.dto.ApiDtos.BusinessDto publicBusiness() { return profiles.business(); }
     @PostMapping("/products") public ProductDto addProduct(@Valid @RequestBody ProductInput input) { return products.create(input); }
     @PutMapping("/products/{id}") public ProductDto editProduct(@PathVariable long id, @Valid @RequestBody ProductInput input) { return products.update(id, input); }
     @DeleteMapping("/products/{id}") public ResponseEntity<Void> deleteProduct(@PathVariable long id) { products.delete(id); return ResponseEntity.noContent().build(); }
@@ -61,14 +67,27 @@ public class ApiController {
     public OwnerDto profilePhoto(@RequestPart("file") MultipartFile file) { return profiles.updatePhoto(files.storeImage(file)); }
 
     @GetMapping("/dashboard") public DashboardDto dashboard() { return dashboard.summary(); }
+    @GetMapping("/sales-report") public ph.kapengbarako.dto.ApiDtos.SalesReportDto salesReport(@RequestParam LocalDate from, @RequestParam LocalDate to) { return dashboard.report(from, to); }
+    @GetMapping("/customers") public List<ph.kapengbarako.dto.ApiDtos.CustomerDto> customers() { return orders.customers(); }
     @GetMapping("/orders") public List<OrderDto> orderList() { return orders.all(); }
-    @PostMapping("/orders") public OrderDto createOrder(@Valid @RequestBody CreateOrderRequest request) { return orders.create(request); }
-    @PostMapping("/public/orders") public OrderDto createDemoOrder(@Valid @RequestBody CreateOrderRequest request) { return orders.createDemo(request); }
+    @PostMapping("/public/orders") public OrderDto createOrder(@Valid @RequestBody CreateOrderRequest request) { return orders.create(request); }
     @GetMapping("/orders/{orderNumber}") public OrderDto getOrder(@PathVariable String orderNumber) { return orders.get(orderNumber); }
+    @GetMapping("/public/orders/{orderNumber}") public OrderDto publicOrder(@PathVariable String orderNumber) { return orders.get(orderNumber); }
+    @PostMapping("/public/orders/{orderNumber}/cancel") public ResponseEntity<Void> customerCancelOrder(@PathVariable String orderNumber) { orders.cancel(orderNumber); return ResponseEntity.noContent().build(); }
+    @PutMapping("/orders/{orderNumber}/status") public OrderDto updateOrderStatus(@PathVariable String orderNumber, @Valid @RequestBody OrderStatusInput input) { return orders.updateStatus(orderNumber, input.status(), input.reason()); }
     @DeleteMapping("/orders/{orderNumber}") public ResponseEntity<Void> cancelOrder(@PathVariable String orderNumber) { orders.cancel(orderNumber); return ResponseEntity.noContent().build(); }
     @GetMapping("/payments") public List<PaymentDto> paymentList() { return orders.paymentList(); }
+    @GetMapping("/supplies") public List<ph.kapengbarako.dto.ApiDtos.SupplyDto> supplyList() { return supplies.list(); }
+    @PostMapping("/supplies") public ph.kapengbarako.dto.ApiDtos.SupplyDto addSupply(@Valid @RequestBody SupplyInput input) { return supplies.create(input); }
+    @PutMapping("/supplies/{id}") public ph.kapengbarako.dto.ApiDtos.SupplyDto editSupply(@PathVariable long id, @Valid @RequestBody SupplyInput input) { return supplies.update(id, input); }
+    @DeleteMapping("/supplies/{id}") public ResponseEntity<Void> deleteSupply(@PathVariable long id) { supplies.delete(id); return ResponseEntity.noContent().build(); }
+    @GetMapping("/public/orders/{orderNumber}/receipt")
+    public ResponseEntity<byte[]> publicReceipt(@PathVariable String orderNumber) { return receiptResponse(orderNumber, true); }
     @GetMapping("/orders/{orderNumber}/receipt")
     public ResponseEntity<byte[]> receipt(@PathVariable String orderNumber, @RequestParam(defaultValue="true") boolean download) {
+        return receiptResponse(orderNumber, download);
+    }
+    private ResponseEntity<byte[]> receiptResponse(String orderNumber, boolean download) {
         byte[] pdf = receipts.createPdf(orderNumber);
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
             .header(HttpHeaders.CONTENT_DISPOSITION, (download ? ContentDisposition.attachment() : ContentDisposition.inline()).filename("Kapeng-Barako-" + orderNumber + ".pdf").build().toString())

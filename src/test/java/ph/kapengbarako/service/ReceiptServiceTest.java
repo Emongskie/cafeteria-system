@@ -16,6 +16,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import ph.kapengbarako.entity.OrderItem;
 import ph.kapengbarako.entity.ShopOrder;
+import ph.kapengbarako.entity.PaymentRecord;
 import ph.kapengbarako.repository.OrderRepository;
 import ph.kapengbarako.repository.OwnerProfileRepository;
 import ph.kapengbarako.repository.PaymentRepository;
@@ -27,11 +28,13 @@ class ReceiptServiceTest {
     @Mock OwnerProfileRepository profiles;
 
     @Test void createsDownloadablePdfForPaidReceipt() throws Exception {
-        var order = new ShopOrder("KB-TEST-1", "Ana", "COMPLETED", "CASH", "PAID", new BigDecimal("151.00"),
-            new BigDecimal("200.00"), new BigDecimal("49.00"), Instant.parse("2026-12-05T04:00:00Z"));
+        var order = new ShopOrder("KB-TEST-1", "Test Customer", "COMPLETED", "GCASH", "PAID", new BigDecimal("151.00"),
+            null, null, Instant.parse("2026-12-05T04:00:00Z"));
         order.addItem(new OrderItem(1L, "Kapeng Barako", new BigDecimal("75.50"), 2, new BigDecimal("151.00")));
         when(orders.findByOrderNumber("KB-TEST-1")).thenReturn(Optional.of(order));
-        when(payments.findByOrder_OrderNumber("KB-TEST-1")).thenReturn(Optional.empty());
+        var payment = new PaymentRecord(order,"GCASH","PENDING",new BigDecimal("151.00"),Instant.parse("2026-12-05T04:00:00Z"));
+        payment.markPaid("pay_test_1",Instant.parse("2026-12-05T04:00:00Z"));
+        when(payments.findByOrder_OrderNumber("KB-TEST-1")).thenReturn(Optional.of(payment));
         when(profiles.findById(1L)).thenReturn(Optional.empty());
         var service = new ReceiptService(orders, payments, profiles,
             Clock.fixed(Instant.parse("2026-12-05T04:00:00Z"), ZoneId.of("Asia/Manila")));
@@ -44,6 +47,8 @@ class ReceiptServiceTest {
             assertTrue(text.contains("Kapeng Barako"));
             assertTrue(text.contains("05 Dec 2026, 12:00 PM PHT"));
             assertTrue(text.contains("PHP 151.00"));
+            assertTrue(text.contains("Test Customer"));
+            assertTrue(text.contains("Antipolo City"));
             assertNotNull(text);
         }
     }
@@ -55,7 +60,9 @@ class ReceiptServiceTest {
             order.addItem(new OrderItem((long)i, "Receipt item " + i, new BigDecimal("5.00"), 1, new BigDecimal("5.00")));
         }
         when(orders.findByOrderNumber("KB-TEST-LONG")).thenReturn(Optional.of(order));
-        when(payments.findByOrder_OrderNumber("KB-TEST-LONG")).thenReturn(Optional.empty());
+        var payment = new PaymentRecord(order,"CARD","PENDING",new BigDecimal("100.00"),Instant.parse("2026-12-05T04:00:00Z"));
+        payment.markPaid("pay_test_2",Instant.parse("2026-12-05T04:00:00Z"));
+        when(payments.findByOrder_OrderNumber("KB-TEST-LONG")).thenReturn(Optional.of(payment));
         when(profiles.findById(1L)).thenReturn(Optional.empty());
         var service = new ReceiptService(orders, payments, profiles, Clock.systemUTC());
 

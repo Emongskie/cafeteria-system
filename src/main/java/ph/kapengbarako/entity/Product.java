@@ -26,6 +26,8 @@ public class Product {
     private BigDecimal price;
     @Column(length = 500)
     private String imageUrl;
+    @Column(name = "size_options", length = 300, columnDefinition = "varchar(300) default 'Regular'")
+    private String sizeOptions = "Regular";
     @Column(nullable = false)
     private boolean available = true;
     private Integer stockQuantity;
@@ -51,6 +53,7 @@ public class Product {
     public String getImageUrl() { return imageUrl; }
     public boolean isAvailable() { return available; }
     public Integer getStockQuantity() { return stockQuantity; }
+    public java.util.List<String> getSizes() { return java.util.Arrays.stream(sizeOptions == null ? "Regular" : sizeOptions.split(",")).map(String::trim).filter(s -> !s.isBlank()).toList(); }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public void update(String name, String category, String description, BigDecimal price, String imageUrl, boolean available, Integer stockQuantity) {
@@ -58,4 +61,5 @@ public class Product {
         this.price = price; this.imageUrl = imageUrl; this.available = available; this.stockQuantity = stockQuantity;
     }
     public void setImageUrl(String imageUrl) { this.imageUrl = imageUrl; }
+    public void setSizes(java.util.List<String> sizes) { this.sizeOptions = sizes == null || sizes.isEmpty() ? "Regular" : sizes.stream().map(String::trim).filter(s -> !s.isBlank()).distinct().collect(java.util.stream.Collectors.joining(",")); }
 }

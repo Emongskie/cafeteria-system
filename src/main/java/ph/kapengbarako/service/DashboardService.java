@@ -12,10 +12,12 @@ import org.springframework.transaction.annotation.Transactional;
 import ph.kapengbarako.dto.ApiDtos.ActivityDto;
 import ph.kapengbarako.dto.ApiDtos.DashboardDto;
 import ph.kapengbarako.dto.ApiDtos.SalesPointDto;
+import ph.kapengbarako.dto.ApiDtos.SalesReportDto;
 import ph.kapengbarako.entity.ShopOrder;
 import ph.kapengbarako.repository.ActivityLogRepository;
 import ph.kapengbarako.repository.OrderRepository;
 import ph.kapengbarako.repository.ProductRepository;
+import ph.kapengbarako.repository.PaymentRepository;
 
 @Service
 public class DashboardService {
@@ -23,9 +25,10 @@ public class DashboardService {
     private final ProductRepository products;
     private final ActivityLogRepository activities;
     private final OrderService orderService;
+    private final PaymentRepository payments;
     private final Clock clock;
-    public DashboardService(OrderRepository orders, ProductRepository products, ActivityLogRepository activities, OrderService orderService, Clock clock) {
-        this.orders = orders; this.products = products; this.activities = activities; this.orderService = orderService; this.clock = clock;
+    public DashboardService(OrderRepository orders, ProductRepository products, ActivityLogRepository activities, OrderService orderService, PaymentRepository payments, Clock clock) {
+        this.orders = orders; this.products = products; this.activities = activities; this.orderService = orderService; this.payments = payments; this.clock = clock;
     }
 
     @Transactional(readOnly = true)
@@ -37,9 +40,9 @@ public class DashboardService {
         BigDecimal sales = BigDecimal.ZERO.setScale(2);
         long count = 0;
         var methods = new LinkedHashMap<String, BigDecimal>();
-        for (String method : List.of("CASH", "GCASH", "MAYA", "CARD")) methods.put(method, BigDecimal.ZERO.setScale(2));
+        for (String method : List.of("GCASH", "MAYA", "CARD")) methods.put(method, BigDecimal.ZERO.setScale(2));
         for (ShopOrder order : todayOrders) {
-            if (!"PAID".equals(order.getPaymentStatus())) continue;
+            if (!validSale(order)) continue;
             sales = sales.add(order.getTotal()); count++;
             methods.merge(order.getPaymentMethod(), order.getTotal(), BigDecimal::add);
         }
@@ -49,10 +52,30 @@ public class DashboardService {
             var from = day.atStartOfDay(clock.getZone()).toInstant();
             var to = day.plusDays(1).atStartOfDay(clock.getZone()).toInstant();
             BigDecimal total = orders.findByCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtAsc(from, to).stream()
-                .filter(o -> "PAID".equals(o.getPaymentStatus())).map(ShopOrder::getTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
+                .filter(this::validSale).map(ShopOrder::getTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
             overview.add(new SalesPointDto(day.format(DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)), total));
         }
         var recentActivity = activities.findTop10ByOrderByOccurredAtDesc().stream().map(a -> new ActivityDto(a.getMessage(), a.getOccurredAt())).toList();
         return new DashboardDto(sales, count, products.count(), orderService.recent(8), methods, overview, recentActivity);
+    }
+
+    @Transactional(readOnly = true)
+    public SalesReportDto report(LocalDate from, LocalDate to) {
+        if (from == null || to == null || to.isBefore(from) || java.time.temporal.ChronoUnit.DAYS.between(from, to) > 366)
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "Choose a report range up to 366 days");
+        var start = from.atStartOfDay(clock.getZone()).toInstant();
+        var end = to.plusDays(1).atStartOfDay(clock.getZone()).toInstant();
+        List<ShopOrder> range = orders.findByCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtAsc(start, end);
+        var methods = new LinkedHashMap<String, BigDecimal>();
+        for (String method : List.of("GCASH", "MAYA", "CARD")) methods.put(method, BigDecimal.ZERO.setScale(2));
+        var completed = range.stream().filter(this::validSale).toList();
+        completed.forEach(o -> methods.merge(o.getPaymentMethod(), o.getTotal(), BigDecimal::add));
+        BigDecimal total = completed.stream().map(ShopOrder::getTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return new SalesReportDto(total, completed.size(), methods);
+    }
+
+    private boolean validSale(ShopOrder order) {
+        if (!"PAID".equals(order.getPaymentStatus()) || !"COMPLETED".equals(order.getStatus())) return false;
+        return payments.findByOrder_OrderNumber(order.getOrderNumber()).map(payment -> !payment.isDemoPayment() && "PAID".equals(payment.getStatus())).orElse(false);
     }
 }

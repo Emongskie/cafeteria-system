@@ -59,7 +59,8 @@ public class PayMongoWebhookService {
         JsonNode attributes = payload.path("data").path("attributes");
         String eventId = payload.path("data").path("id").asText();
         if (eventId.isBlank() || processed.existsByProviderEventId(eventId)) return;
-        if ("checkout_session.payment.paid".equals(attributes.path("type").asText())) {
+        String type = attributes.path("type").asText();
+        if ("checkout_session.payment.paid".equals(type)) {
             JsonNode session = attributes.path("data");
             JsonNode sessionAttributes = session.path("attributes");
             String orderNumber = sessionAttributes.path("reference_number").asText();
@@ -71,6 +72,20 @@ public class PayMongoWebhookService {
                 }
             }
             if (!orderNumber.isBlank() && !sessionId.isBlank()) orders.confirmProviderPayment(orderNumber, sessionId, providerPaymentId);
+        } else if ("payment.failed".equals(type)) {
+            JsonNode payment = attributes.path("data");
+            String orderNumber = payment.path("attributes").path("metadata").path("order_number").asText();
+            String paymentId = payment.path("id").asText();
+            if (!orderNumber.isBlank()) orders.failProviderPayment(orderNumber, paymentId);
+            else orders.failProviderPayment(paymentId);
+        } else if ("payment.refunded".equals(type) || "payment.refund.updated".equals(type)) {
+            JsonNode refund = attributes.path("data");
+            JsonNode refundAttributes = refund.path("attributes");
+            String paymentId = "payment".equals(refund.path("type").asText())
+                ? refund.path("id").asText() : refundAttributes.path("payment_id").asText();
+            if ("refund".equals(refund.path("type").asText())
+                && !"succeeded".equalsIgnoreCase(refundAttributes.path("status").asText())) paymentId = "";
+            if (!paymentId.isBlank()) orders.refundProviderPayment(paymentId);
         }
         processed.save(new ProcessedWebhookEvent(eventId, Instant.now(clock)));
     }

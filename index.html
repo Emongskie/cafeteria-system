@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#25130d">
-  <meta name="description" content="Freshly brewed Kapeng Barako coffee, tea and treats from Batangas.">
+  <meta name="description" content="Freshly brewed Kapeng Barako coffee, tea and treats in Antipolo City, Rizal.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -17,19 +17,19 @@
   <header class="shop-header">
     <a class="shop-brand" href="/" aria-label="Kapeng Barako home">
       <img src="icon.svg" alt="" width="42" height="42">
-      <span><b>Kapeng Barako</b><small>BATANGAS COFFEE · MADE WITH HEART</small></span>
+      <span><b>Kapeng Barako</b><small>ANTIPOLO COFFEE · MADE WITH HEART</small></span>
     </a>
     <button class="menu-toggle" id="menu-toggle" aria-label="Open navigation" aria-expanded="false">☰</button>
     <nav class="shop-nav" id="shop-nav" aria-label="Main navigation">
       <a href="#home">Home</a><a href="#menu">Menu</a><a href="#coffee">Coffee</a><a href="#tea">Tea</a><a href="#treats">Treats</a><a href="#about">About us</a><a href="#contact">Contact</a>
     </nav>
-    <div class="header-actions"><button class="cart-open" id="cart-open" aria-label="Open shopping cart">Bag <span id="cart-count">0</span></button><a class="owner-link" href="/login">Admin sign in</a></div>
+    <div class="header-actions"><button class="cart-open" id="cart-open" aria-label="Open shopping cart">Bag <span id="cart-count">0</span></button><a class="owner-link" href="/login">Owner sign in</a></div>
   </header>
 
   <main>
     <section class="hero" id="home">
       <div class="hero-copy">
-        <div class="hero-kicker"><span></span> FROM THE HEART OF BATANGAS</div>
+        <div class="hero-kicker"><span></span> ANTIPOLO CITY · RIZAL</div>
         <h1>Strong coffee.<br><em>Soft landing.</em></h1>
         <p class="hero-tagline">Para sa puso mong ginago.</p>
         <p class="hero-description">A little warmth, a little courage, and a cup brewed the Barako way. Meet your new favorite coffee break.</p>
@@ -40,7 +40,7 @@
         <img class="hero-image" src="https://images.unsplash.com/photo-1447933601403-0c6688de566e?auto=format&fit=crop&w=1500&q=88" alt="Freshly roasted coffee beans">
         <div class="hero-image-shade"></div><span class="steam steam-one"></span><span class="steam steam-two"></span>
         <div class="hero-stamp"><span>100%</span><small>BARAKO<br>HEART</small></div>
-        <div class="hero-caption"><span>01 / 03</span><span>ROASTED IN BATANGAS</span></div>
+        <div class="hero-caption"><span>01 / 03</span><span>BREWED IN ANTIPOLO</span></div>
       </div>
       <div class="hero-orbit orbit-one"></div><div class="hero-orbit orbit-two"></div>
     </section>
@@ -54,7 +54,7 @@
 
     <section class="story-band" id="about">
       <div class="story-photo"><img src="https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?auto=format&fit=crop&w=1200&q=85" alt="A welcoming neighborhood coffee shop"></div>
-      <div class="story-copy"><span class="section-kicker">A BATANGAS KIND OF WELCOME</span><h2>Rooted in home.<br><em>Made for your table.</em></h2><p>Kapeng Barako carries the bold spirit of Batangas in every cup. We keep the brew honest, the welcome warm, and a seat ready for whoever needs a little pause.</p><a class="button button-dark" href="#menu">Find your next cup <span>↗</span></a></div>
+      <div class="story-copy"><span class="section-kicker">A WARM ANTIPOLO WELCOME</span><h2>Rooted in home.<br><em>Made for your table.</em></h2><p>Kapeng Barako brings bold coffee and a warm welcome to Antipolo City. We keep the brew honest, and a seat ready for whoever needs a little pause.</p><a class="button button-dark" href="#menu">Find your next cup <span>↗</span></a></div>
     </section>
 
     <section class="why-section section-wrap">
@@ -68,7 +68,7 @@
 
     <section class="visit-banner" id="contact">
       <div><span class="section-kicker">YOUR NEXT COFFEE BREAK</span><h2>Come as you are.<br><em>Leave a little lighter.</em></h2><p>Drop by for a freshly brewed cup and something sweet.</p></div>
-      <div class="visit-info"><div><span>BUSINESS HOURS</span><b>Monday – Saturday</b><small>8:00 AM – 8:00 PM</small></div><div><span>GET IN TOUCH</span><b>Kapeng Barako Coffee</b><small>Batangas, Philippines</small></div><a class="button button-light" href="#menu">Order a cup <span>↗</span></a></div>
+      <div class="visit-info"><div><span>BUSINESS HOURS</span><b>Monday – Saturday</b><small>8:00 AM – 8:00 PM</small></div><div><span>LOCATION</span><b>Kapeng Barako Coffee</b><small id="business-location">Antipolo City, Rizal, Philippines</small></div><a class="button button-light" href="#menu">Order a cup <span>↗</span></a></div>
     </section>
   </main>
 
@@ -83,16 +83,18 @@
       <span class="section-kicker">YOUR LITTLE COFFEE BREAK</span><h2>Your bag <span id="bag-count">0</span></h2>
       <div class="bag-items" id="bag-items"><p class="bag-empty">Your bag is waiting for something lovely.</p></div>
       <label class="checkout-label" for="customer-name">Name for the order</label><input class="checkout-input" id="customer-name" maxlength="120" placeholder="Your name">
+      <label class="checkout-label" for="customer-phone">Contact number</label><input class="checkout-input" id="customer-phone" type="tel" autocomplete="tel" maxlength="40" placeholder="09xx xxx xxxx" required>
+      <label class="checkout-label" for="customer-instructions">Order instructions (optional)</label><textarea class="checkout-input" id="customer-instructions" maxlength="500" rows="2" placeholder="Pickup notes or drink preferences"></textarea>
       <div class="checkout-total"><span>Total</span><b id="bag-total">₱0.00</b></div>
       <div class="payment-choice">
         <span class="checkout-label">Choose payment</span>
-        <div class="payment-options"><button type="button" class="payment-option active" data-payment="GCASH">GCash</button><button type="button" class="payment-option" data-payment="MAYA">Maya</button><button type="button" class="payment-option" data-payment="CARD">Card</button></div>
+        <div class="payment-options"><button type="button" class="payment-option active" data-payment="GCASH">GCash</button><button type="button" class="payment-option" data-payment="MAYA">Maya</button><button type="button" class="payment-option" data-payment="CARD">Debit / credit card</button></div>
       </div>
       <button class="button button-dark checkout-submit" id="checkout-submit" type="submit" disabled>Place your order <span>↗</span></button>
       <p class="checkout-error" id="checkout-error" role="status"></p>
     </form>
   </dialog>
-  <dialog class="success-dialog" id="success-dialog"><button class="dialog-close" type="button" data-close-success aria-label="Close">×</button><div class="success-mark">✓</div><span class="section-kicker">A LITTLE JOY IS ON ITS WAY</span><h2>Payment confirmed.</h2><p>Your order is with our baristas now.</p><div class="success-order" id="success-order"></div><button class="button button-dark" type="button" data-close-success>Back to the shop <span>↗</span></button></dialog>
+  <dialog class="success-dialog" id="success-dialog"><button class="dialog-close" type="button" data-close-success aria-label="Close">×</button><div class="success-mark">✓</div><span class="section-kicker">KAPENG BARAKO · ANTIPOLO</span><h2 id="confirmation-title">Your order has been successfully placed!</h2><p id="confirmation-message">Payment is being confirmed by PayMongo.</p><div class="success-order" id="success-order"></div><div class="receipt-actions"><a class="button button-dark" id="customer-download-receipt" href="#" hidden>Download receipt (PDF) <span>↓</span></a><button class="button button-dark" id="customer-print-receipt" type="button" hidden>Print receipt <span>↗</span></button></div><button class="button button-dark" type="button" data-close-success>Back to the shop <span>↗</span></button></dialog>
   <div class="shop-toast" id="shop-toast" role="status" aria-live="polite"></div>
   <script src="shop.js"></script>
 </body>

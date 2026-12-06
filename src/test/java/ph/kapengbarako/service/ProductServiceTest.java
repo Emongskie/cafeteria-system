@@ -32,16 +32,17 @@ class ProductServiceTest {
 
     @Test void createsProductFromOwnerInput() {
         when(products.save(any())).thenAnswer(call -> call.getArgument(0));
-        var result = service.create(new ProductInput("Iced Barako", "Coffee", "Cold brewed", new BigDecimal("99.00"), null, true, 12));
+        var result = service.create(new ProductInput("Iced Barako", "Coffee", "Cold brewed", new BigDecimal("99.00"), null, true, 12, java.util.List.of("Regular","Large")));
         assertEquals("Iced Barako", result.name());
         assertEquals(new BigDecimal("99.00"), result.price());
         assertEquals(12, result.stockQuantity());
+        assertEquals(java.util.List.of("Regular","Large"), result.sizes());
     }
 
     @Test void updatesPriceAndAvailability() {
         Product product = new Product("Iced Barako", "Coffee", "Old", new BigDecimal("90.00"), null, true, 4);
         when(products.findById(1L)).thenReturn(Optional.of(product));
-        var result = service.update(1L, new ProductInput("Iced Barako", "Coffee", "New recipe", new BigDecimal("105.00"), null, false, 0));
+        var result = service.update(1L, new ProductInput("Iced Barako", "Coffee", "New recipe", new BigDecimal("105.00"), null, false, 0, java.util.List.of("Regular")));
         assertEquals(new BigDecimal("105.00"), result.price());
         assertEquals("New recipe", result.description());
         assertEquals(false, result.available());

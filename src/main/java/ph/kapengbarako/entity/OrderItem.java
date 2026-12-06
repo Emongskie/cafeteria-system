@@ -23,6 +23,8 @@ public class OrderItem {
     private Long productId;
     @Column(name = "product_name", nullable = false, length = 120)
     private String productName;
+    @Column(name = "size_label", nullable = false, length = 40, columnDefinition = "varchar(40) default 'Regular'")
+    private String sizeLabel = "Regular";
     @Column(name = "unit_price", nullable = false, precision = 10, scale = 2)
     private BigDecimal unitPrice;
     @Column(nullable = false)
@@ -34,9 +36,13 @@ public class OrderItem {
     public OrderItem(Long productId, String productName, BigDecimal unitPrice, int quantity, BigDecimal lineTotal) {
         this.productId = productId; this.productName = productName; this.unitPrice = unitPrice; this.quantity = quantity; this.lineTotal = lineTotal;
     }
+    public OrderItem(Long productId, String productName, String sizeLabel, BigDecimal unitPrice, int quantity, BigDecimal lineTotal) {
+        this(productId, productName, unitPrice, quantity, lineTotal); this.sizeLabel = sizeLabel == null || sizeLabel.isBlank() ? "Regular" : sizeLabel;
+    }
     public void setOrder(ShopOrder order) { this.order = order; }
     public Long getProductId() { return productId; }
     public String getProductName() { return productName; }
+    public String getSizeLabel() { return sizeLabel == null || sizeLabel.isBlank() ? "Regular" : sizeLabel; }
     public BigDecimal getUnitPrice() { return unitPrice; }
     public int getQuantity() { return quantity; }
     public BigDecimal getLineTotal() { return lineTotal; }

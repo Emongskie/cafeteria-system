@@ -21,23 +21,22 @@ public class PayMongoService {
     private final ObjectMapper mapper;
     private final String secretKey;
     private final String baseUrl;
-    private final boolean demoMode;
+    private final String webhookSecret;
 
     public PayMongoService(RestClient.Builder builder, ObjectMapper mapper,
                            @Value("${app.paymongo.secret-key:}") String secretKey,
-                           @Value("${app.public-base-url:http://localhost:8080}") String baseUrl,
-                           @Value("${app.payments.demo-mode:false}") boolean demoMode) {
+                           @Value("${app.paymongo.webhook-secret:}") String webhookSecret,
+                           @Value("${app.public-base-url:http://localhost:8080}") String baseUrl) {
         this.client = builder.baseUrl("https://api.paymongo.com").build();
         this.mapper = mapper; this.secretKey = secretKey; this.baseUrl = baseUrl.replaceAll("/$", "");
-        this.demoMode = demoMode;
+        this.webhookSecret = webhookSecret;
     }
 
-    public boolean configured() { return secretKey != null && !secretKey.isBlank(); }
-    public boolean demoMode() { return demoMode; }
+    public boolean configured() { return secretKey != null && !secretKey.isBlank() && webhookSecret != null && !webhookSecret.isBlank(); }
 
     public Checkout createCheckout(ShopOrder order, String method) {
         if (!configured()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-            "Online payments need a PayMongo secret key. Set PAYMONGO_SECRET_KEY and PAYMONGO_WEBHOOK_SECRET first.");
+            "Online payments need PAYMONGO_SECRET_KEY and PAYMONGO_WEBHOOK_SECRET before orders can be accepted.");
         try {
             String accepted = switch (method) {
                 case "CARD" -> "card";
@@ -74,4 +73,3 @@ public class PayMongoService {
 
     public record Checkout(String sessionId, String checkoutUrl) {}
 }
-

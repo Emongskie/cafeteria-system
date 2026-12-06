@@ -1,295 +1,170 @@
-﻿const $ = (selector) => document.querySelector(selector);
-const state = { products: [], orders: [], dashboard: null, profile: null, cart: new Map(), category: 'All', paymentMethod: 'CASH', receiptOrder: null };
-const money = value => new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(Number(value || 0));
-const phtDate = (value, options = {}) => new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', ...options }).format(new Date(value));
-const artStyles = ['art-coffee','art-latte','art-matcha','art-cold','art-choco','art-tea','art-cookie','art-croissant'];
-const productStyle = product => artStyles[(Number(product.id || 0) + product.name.length) % artStyles.length];
-const productArt = product => {
-  if (product.imageUrl) return '<img class="product-photo" src="' + escapeAttr(product.imageUrl) + '" alt="">';
-  if (product.category === 'Treats') return '<span class="food-art">' + (product.name.toLowerCase().includes('cookie') ? '\u{1F36A}' : '\u{1F950}') + '</span>';
-  return '<div class="drink-cup"><span></span></div>';
-};
-function escapeHtml(value) {
-  return String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-}
-function escapeAttr(value) { return escapeHtml(value).replace(/"/g, '&quot;'); }
-let authRedirecting = false;
+const $ = selector => document.querySelector(selector);
+const state = { products: [], orders: [], dashboard: null, profile: null, payments: [], supplies: [], customers: [], knownOrders: new Set(), initialOrdersLoaded: false };
+const money = value => new Intl.NumberFormat("en-PH", { style:"currency", currency:"PHP" }).format(Number(value || 0));
+const dateTime = value => value ? new Intl.DateTimeFormat("en-PH", { dateStyle:"medium", timeStyle:"short", timeZone:"Asia/Manila" }).format(new Date(value)) + " PHT" : "—";
+const todayPht = () => new Intl.DateTimeFormat("en-CA", { timeZone:"Asia/Manila", year:"numeric", month:"2-digit", day:"2-digit" }).format(new Date());
+const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+let redirecting = false;
 async function api(path, options = {}) {
+  const method = (options.method || "GET").toUpperCase();
   const headers = new Headers(options.headers || {});
-  const method = (options.method || 'GET').toUpperCase();
-  if (!['GET', 'HEAD', 'OPTIONS', 'TRACE'].includes(method)) {
-    await fetch('/api/csrf', { credentials: 'same-origin' });
-    const token = document.cookie.split('; ').find((row) => row.startsWith('XSRF-TOKEN='))?.split('=').slice(1).join('=');
-    if (token) headers.set('X-XSRF-TOKEN', decodeURIComponent(token));
+  if (!["GET","HEAD","OPTIONS"].includes(method)) {
+    const csrf = await fetch("/api/csrf", { credentials:"same-origin" }).then(r => r.ok ? r.json() : null);
+    if (csrf?.token) headers.set("X-XSRF-TOKEN", csrf.token);
   }
-  const response = await fetch('/api' + path, { ...options, headers, credentials: 'same-origin' });
-  if (response.status === 401) {
-    if (!authRedirecting) {
-      authRedirecting = true;
-      window.location.replace('/login');
-    }
-    throw new Error('Please sign in to manage the owner workspace.');
+  const response = await fetch("/api" + path, { ...options, method, headers, credentials:"same-origin" });
+  if (response.status === 401) { if (!redirecting) { redirecting=true; location.replace("/login"); } throw new Error("Your owner session expired. Please sign in again."); }
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.message || "Request failed (" + response.status + ")");
   }
-  const data = response.status === 204 ? null : await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data?.message || ('Request failed (' + response.status + ')'));
-  return data;
+  return response.status === 204 ? null : response.json();
 }
-function toast(message) {
-  const element = $('#toast'); element.textContent = message; element.classList.add('show');
-  clearTimeout(toast.timer); toast.timer = setTimeout(() => element.classList.remove('show'), 3200);
-}
-function setBusy(button, busy, label) {
-  if (!button) return;
-  button.disabled = busy;
-  if (label) button.dataset.originalLabel ||= button.textContent;
-  button.textContent = busy ? 'Please wait…' : (button.dataset.originalLabel || button.textContent);
-}
-function setHeaderDate() {
-  $('#today-label').textContent = phtDate(new Date(), { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-}
-function methodName(method) {
-  return ({CASH:'Cash', GCASH:'GCash', MAYA:'Maya', CARD:'Card'})[String(method || '').toUpperCase()] || method || '—';
+function toast(message) { const el=$("#toast"); el.textContent=message; el.classList.add("show"); clearTimeout(toast.timer); toast.timer=setTimeout(()=>el.classList.remove("show"),3500); }
+function methodName(method) { return ({GCASH:"GCash",MAYA:"Maya",CARD:"Debit / credit card"})[String(method||"").toUpperCase()] || method || "—"; }
+function badge(value) { const slug=String(value||"pending").toLowerCase().replaceAll("_","-"); return '<span class="status-badge status-'+escapeHtml(slug)+'">'+escapeHtml(String(value||"Pending").replaceAll("_"," "))+'</span>'; }
+function setView(view) {
+  document.querySelectorAll(".view").forEach(section=>section.classList.toggle("hidden", section.id !== view+"-view"));
+  document.querySelectorAll(".nav-link[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view===view));
+  $("#crumb-view").textContent=({overview:"Dashboard",orders:"Orders",history:"Order history",products:"Products",inventory:"Inventory",supplies:"Supplies",reports:"Sales reports",customers:"Customers",profile:"Owner profile",settings:"Settings"})[view]||"Dashboard";
+  history.replaceState({}, "", "#"+view);
 }
 function renderProfile() {
-  if (!state.profile) return;
-  $('#owner-name').textContent = state.profile.name;
-  $('#owner-avatar').src = state.profile.photoUrl || '/icon.svg';
-  $('#owner-avatar').alt = state.profile.name + ' profile';
-  $('#welcome-owner').textContent = state.profile.name.split(/\s+/)[0];
-  $('#profile-name').value = state.profile.name;
-  $('#profile-tagline').value = state.profile.tagline;
-  document.title = 'Kapeng Barako | ' + state.profile.name;
+  if(!state.profile)return;
+  $("#owner-name").textContent=state.profile.name; $("#welcome-owner").textContent=state.profile.name.split(/\s+/)[0];
+  $("#owner-avatar").src=state.profile.photoUrl||"/icon.svg"; $("#owner-avatar").alt=state.profile.name+" profile";
+  $("#profile-name").value=state.profile.name; $("#profile-tagline").value=state.profile.tagline;
+  $("#business-location-setting").value=state.profile.location||"Antipolo City, Rizal, Philippines";
+  $("#footer-location").textContent=state.profile.location||"Antipolo City, Rizal, Philippines";
 }
-function renderCategories() {
-  const cats = ['All', ...new Set(state.products.map(p => p.category))];
-  $('#categories').innerHTML = cats.map(c => '<button class="category-pill ' + (state.category === c ? 'active' : '') + '" data-category="' + escapeAttr(c) + '">' + escapeHtml(c) + '</button>').join('');
+function renderOverview() {
+  const paidCompleted=state.orders.filter(o=>o.paymentStatus==="PAID"&&o.status==="COMPLETED");
+  const pending=state.orders.filter(o=>["PENDING_PAYMENT","PENDING"].includes(o.status));
+  const low=state.products.filter(p=>p.stockQuantity!=null&&p.stockQuantity<=5);
+  const sales=paidCompleted.filter(o=>new Date(o.createdAt).toLocaleDateString("en-CA",{timeZone:"Asia/Manila"})===todayPht()).reduce((s,o)=>s+Number(o.total),0);
+  $("#sales-total").textContent=money(sales); $("#pending-orders").textContent=pending.length;
+  $("#low-stock-items").textContent=low.length; $("#completed-orders").textContent=paidCompleted.length;
+  $("#incoming-count").textContent=pending.length;
+  $("#queue-list").innerHTML=pending.length?pending.slice(0,6).map(o=>'<button class="queue-entry" data-order-detail="'+escapeHtml(o.orderNumber)+'"><span class="queue-mark">☕</span><span><b>'+escapeHtml(o.customerName||"Customer")+'</b><small>'+escapeHtml(o.orderNumber)+' · '+dateTime(o.createdAt)+'</small></span>'+badge(o.paymentStatus)+'<strong>'+money(o.total)+'</strong></button>').join(""):'<div class="empty-inline">New customer orders will appear here.</div>';
+  $("#stock-list").innerHTML=low.length?low.slice(0,6).map(p=>'<div class="stock-entry"><span>'+escapeHtml(p.name)+'</span><b>'+p.stockQuantity+' left</b></div>').join(""):'<div class="empty-inline">No low-stock product alerts.</div>';
+  $("#payment-list").innerHTML=state.payments.length?state.payments.slice(0,6).map(p=>'<div class="payment-row"><span><b>'+escapeHtml(p.orderNumber)+'</b><small>'+methodName(p.method)+' · '+escapeHtml(p.providerPaymentId||p.providerSessionId||"Reference pending")+(p.demoPayment?' · legacy simulated record excluded from sales':'')+'</small></span>'+badge(p.demoPayment?"Legacy simulation":p.status)+'<strong>'+money(p.amount)+'</strong></div>').join(""):'<div class="empty-inline">Payment records will appear here.</div>';
+  const activities=state.dashboard?.recentActivities||[];
+  $("#activity-list").innerHTML=activities.length?activities.slice(0,6).map(a=>'<div class="activity-entry"><b>'+escapeHtml(a.message)+'</b><small>'+dateTime(a.occurredAt)+'</small></div>').join(""):'<div class="empty-inline">No recent activity.</div>';
 }
-function renderProducts() {
-  const q = $('#search').value.trim().toLowerCase();
-  const found = state.products.filter(p => p.available && (state.category === 'All' || p.category === state.category) && (!q || (p.name + ' ' + p.category + ' ' + p.description).toLowerCase().includes(q)));
-  $('#item-count').textContent = found.length + (found.length === 1 ? ' item' : ' items');
-  $('#product-grid').innerHTML = found.length ? found.map(p => '<article class="product-card" data-id="' + p.id + '" tabindex="0" aria-label="Add ' + escapeAttr(p.name) + ' to order"><div class="product-art ' + productStyle(p) + '" style="--art:' + productColor(p.category) + '">' + productArt(p) + '<span class="art-garnish">' + escapeHtml(p.category) + '</span></div><div class="product-name"><span>' + escapeHtml(p.name) + '</span><button class="add-product" aria-label="Add ' + escapeAttr(p.name) + '">+</button></div><div class="product-price">' + money(p.price) + '</div></article>').join('') : '<div class="empty-cart"><b>No menu items found</b><p>Try another category or search.</p></div>';
+function itemSummary(order) { return order.items.map(i=>i.quantity+" × "+i.name+" ("+i.size+")").join(", "); }
+function printOrder(order) {
+  const page=window.open("","_blank","noopener,noreferrer");if(!page){toast("Allow pop-ups to print order details.");return;}
+  const rows=order.items.map(i=>'<tr><td>'+escapeHtml(i.name)+'</td><td>'+escapeHtml(i.size)+'</td><td>'+i.quantity+'</td><td>'+money(i.unitPrice)+'</td><td>'+money(i.lineTotal)+'</td></tr>').join("");
+  page.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Order '+escapeHtml(order.orderNumber)+'</title><style>body{font:14px Arial,sans-serif;color:#222;max-width:760px;margin:36px auto;padding:0 20px}h1{font:600 25px Georgia;color:#463022}p{line-height:1.6}table{width:100%;border-collapse:collapse;margin-top:20px}th,td{text-align:left;border-bottom:1px solid #ddd;padding:9px 6px}th{background:#f5f2ed}.total{text-align:right;font-size:18px;margin-top:18px}.muted{color:#666}@media print{body{margin:0 auto}}</style></head><body><h1>Kapeng Barako · Order details</h1><p><b>'+escapeHtml(order.orderNumber)+'</b><br>'+dateTime(order.createdAt)+'<br>'+escapeHtml(order.customerName||"Customer")+' · '+escapeHtml(order.contactNumber||"—")+'</p><p>Payment: '+escapeHtml(methodName(order.paymentMethod))+' · '+escapeHtml(order.paymentStatus)+'<br>Order status: '+escapeHtml(order.status)+'</p><table><thead><tr><th>Product</th><th>Size</th><th>Qty</th><th>Unit price</th><th>Line total</th></tr></thead><tbody>'+rows+'</tbody></table><p class="total">Subtotal / Total: <b>'+money(order.total)+'</b></p><p>Customer instructions: '+escapeHtml(order.instructions||"None")+'</p>'+(order.voidReason?'<p>Cancellation reason: '+escapeHtml(order.voidReason)+'</p>':'')+'<p class="muted">Antipolo City, Rizal, Philippines · Para sa puso mong ginago.</p><script>window.onload=()=>window.print()<\/script></body></html>');
+  page.document.close();
 }
-function productColor(category) {
-  const colors = {Coffee:'#ead9c7',Tea:'#dfe8d3',Treats:'#f1e3c9'};
-  return colors[category] || '#ead9c7';
-}
-function addToCart(id) {
-  const p = state.products.find(item => item.id === Number(id));
-  if (!p || !p.available) return;
-  const row = state.cart.get(p.id);
-  state.cart.set(p.id, { product: p, quantity: (row?.quantity || 0) + 1 });
-  renderCart();
-}
-function renderCart() {
-  const rows = [...state.cart.values()];
-  $('#cart-items').innerHTML = rows.length ? rows.map(({product:p,quantity}) => '<div class="cart-row"><div class="cart-thumb" style="--art:' + productColor(p.category) + '">' + (p.imageUrl ? '<img src="' + escapeAttr(p.imageUrl) + '" alt="">' : '☕') + '</div><div class="cart-product"><b>' + escapeHtml(p.name) + '</b><small>' + money(p.price) + ' each</small></div><span class="cart-price">' + money(Number(p.price) * quantity) + '</span><div class="quantity-control"><button data-step="-1" data-id="' + p.id + '" aria-label="Remove one">−</button><span>' + quantity + '</span><button data-step="1" data-id="' + p.id + '" aria-label="Add one">+</button><small>' + quantity + ' × ' + money(p.price) + '</small></div></div>').join('') : '<div class="empty-cart"><span>☕</span><b>Your order is waiting</b><p>Tap a menu item to get started.</p></div>';
-  const total = rows.reduce((sum, row) => sum + Number(row.product.price) * row.quantity, 0);
-  $('#subtotal').textContent = money(total); $('#total').textContent = money(total);
-  $('#checkout-total').textContent = money(total); $('#checkout-button').disabled = rows.length === 0;
-}
-function statusBadge(status) {
-  const value = String(status || 'PENDING').toLowerCase().replaceAll('_',' ');
-  return '<span class="status-badge status-' + value.replaceAll(' ','-') + '">' + escapeHtml(value) + '</span>';
+function orderRow(o) {
+  return '<div class="order-entry order-columns"><span><b>'+escapeHtml(o.orderNumber)+'</b><small>'+dateTime(o.createdAt)+'</small></span><span>'+escapeHtml(o.customerName||"Customer")+'<small>'+escapeHtml(o.contactNumber||"")+'</small></span><span>'+escapeHtml(itemSummary(o))+'</span><span>'+methodName(o.paymentMethod)+'<small>'+escapeHtml(o.paymentStatus)+'</small></span><span>'+badge(o.status)+'</span><b>'+money(o.total)+'</b><button class="table-action" data-order-detail="'+escapeHtml(o.orderNumber)+'">Open details</button></div>';
 }
 function renderOrders() {
-  const host = $('#orders-list');
-  if (!state.orders.length) { host.innerHTML = '<div class="order-empty">No transactions yet. Start an order at the counter.</div>'; return; }
-  host.innerHTML = [...state.orders].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)).map(o => '<div class="order-entry"><b>' + escapeHtml(o.orderNumber) + '</b><span>' + escapeHtml(o.customerName || 'Walk-in') + '</span><span>' + o.items.reduce((n,i)=>n+i.quantity,0) + ' items</span><span>' + methodName(o.paymentMethod) + '</span><span>' + statusBadge(o.paymentStatus) + '</span><b>' + money(o.total) + '</b><span>' + phtDate(o.createdAt,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) + '</span></div>').join('');
+  const active=state.orders.filter(o=>!["COMPLETED","CANCELLED"].includes(o.status));
+  const closed=state.orders.filter(o=>["COMPLETED","CANCELLED"].includes(o.status));
+  $("#orders-list").innerHTML=active.length?active.map(orderRow).join(""):'<div class="order-empty">There are no active orders.</div>';
+  $("#history-list").innerHTML=closed.length?closed.map(orderRow).join(""):'<div class="order-empty">Completed and cancelled orders will remain here.</div>';
 }
-function renderProductsAdmin() {
-  const host = $('#products-list');
-  if (!state.products.length) { host.innerHTML = '<div class="order-empty">No menu products yet. Add your first product.</div>'; return; }
-  host.innerHTML = state.products.map(p => '<div class="product-entry"><span class="managed-product"><span class="managed-thumb" style="--art:' + productColor(p.category) + '">' + (p.imageUrl ? '<img src="' + escapeAttr(p.imageUrl) + '" alt="">' : '☕') + '</span><span><b>' + escapeHtml(p.name) + '</b><small>' + escapeHtml(p.description || 'No description') + '</small></span></span><span>' + escapeHtml(p.category) + '</span><b>' + money(p.price) + '</b><span>' + (p.stockQuantity == null ? 'Unlimited' : p.stockQuantity) + '</span>' + statusBadge(p.available ? 'AVAILABLE' : 'UNAVAILABLE') + '<span class="table-actions"><button data-edit-product="' + p.id + '">Edit</button><button data-delete-product="' + p.id + '">Delete</button></span></div>').join('');
+function renderProducts() {
+  $("#products-list").innerHTML=state.products.length?state.products.map(p=>'<div class="product-entry"><span><b>'+escapeHtml(p.name)+'</b><small>'+escapeHtml(p.description||"")+'</small></span><span>'+escapeHtml(p.category)+'</span><b>'+money(p.price)+'</b><span>'+escapeHtml((p.sizes||["Regular"]).join(", "))+'</span><span>'+(p.stockQuantity==null?"Unlimited":p.stockQuantity)+'</span><span>'+badge(p.available?"Available":"Unavailable")+' <button class="table-action" data-edit-product="'+p.id+'">Edit</button><button class="table-action danger" data-delete-product="'+p.id+'">Delete</button></span></div>').join(""):'<div class="order-empty">Add your first product to publish the menu.</div>';
+  const inventory=state.products.filter(p=>p.stockQuantity!=null);
+  $("#inventory-list").innerHTML=inventory.length?inventory.map(p=>'<div class="product-entry inventory-entry"><span><b>'+escapeHtml(p.name)+'</b></span><span>'+escapeHtml(p.category)+'</span><b>'+p.stockQuantity+'</b><span>5 units</span><span>'+badge(p.stockQuantity<=5?"Low stock":"In stock")+'</span><button class="table-action" data-edit-product="'+p.id+'">Update</button></div>').join(""):'<div class="order-empty">Set stock quantities in Products to track inventory.</div>';
 }
-function renderDashboard() {
-  if (!state.dashboard) return;
-  const d = state.dashboard;
-  $('#sales-total').textContent = money(d.salesToday);
-  $('#sales-orders').textContent = d.ordersToday;
-  $('#sales-products').textContent = d.totalProducts;
-  const lowStock = state.products.filter(product => product.stockQuantity != null && product.stockQuantity <= 5);
-  $('#low-stock-items').textContent = lowStock.length;
-  $('#completed-orders').textContent = state.orders.filter(order => order.status === 'COMPLETED').length;
-  $('#voided-orders').textContent = state.orders.filter(order => order.status === 'CANCELLED').length;
-  $('#order-count').textContent = state.orders.filter(o => o.paymentStatus === 'PAID').length;
-  const points = d.salesOverview || [];
-  const max = Math.max(1, ...points.map(p => Number(p.total)));
-  $('#sales-chart').innerHTML = points.map(point => '<div class="chart-column" title="' + escapeAttr(point.label + ': ' + money(point.total)) + '"><b>' + (Number(point.total) ? money(point.total) : '') + '</b><span class="chart-bar" style="--bar-height:' + Math.max(3, Number(point.total) / max * 100) + '%"></span><small>' + escapeHtml(point.label) + '</small></div>').join('');
-  const methods = d.paymentBreakdown || {};
-  const labels = {CASH:'Cash',GCASH:'GCash',MAYA:'Maya',CARD:'Card'};
-  $('#payment-breakdown').innerHTML = Object.entries(methods).map(([key,value]) => '<div class="method-row"><span><i class="method-dot dot-' + key.toLowerCase() + '"></i>' + (labels[key] || escapeHtml(key)) + '</span><b>' + money(value) + '</b></div>').join('');
-  const recent = d.recentOrders || [];
-  $('#recent-list').innerHTML = recent.length ? recent.slice(0,6).map(o => '<div class="recent-entry"><span class="recent-icon">☕</span><span><b>' + escapeHtml(o.customerName || 'Walk-in') + '</b><small>' + escapeHtml(o.orderNumber) + ' · ' + phtDate(o.createdAt,{hour:'numeric',minute:'2-digit'}) + '</small></span>' + statusBadge(o.paymentStatus) + '<b>' + money(o.total) + '</b></div>').join('') : '<div class="empty-inline">Your first paid order will appear here.</div>';
-  const queue = [...state.orders].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)).slice(0,5);
-  $('#queue-list').innerHTML = queue.length ? queue.map(order => '<div class="queue-entry"><span class="queue-mark">☕</span><span><b>' + escapeHtml(order.customerName || 'Walk-in') + '</b><small>' + escapeHtml(order.orderNumber) + ' · ' + phtDate(order.createdAt,{hour:'numeric',minute:'2-digit'}) + '</small></span>' + statusBadge(order.status) + '<b>' + money(order.total) + '</b></div>').join('') : '<div class="empty-inline">Orders will appear here as they come in.</div>';
-  $('#stock-list').innerHTML = lowStock.length ? lowStock.slice(0,5).map(product => '<div class="stock-entry"><span class="stock-mark">▦</span><span><b>' + escapeHtml(product.name) + '</b><small>' + escapeHtml(product.category) + '</small></span><span class="stock-quantity' + (product.stockQuantity <= 2 ? ' critical' : '') + '">' + product.stockQuantity + ' left</span></div>').join('') : '<div class="empty-inline">Everything is stocked up.</div>';
-  const activity = d.recentActivities || [];
-  $('#activity-list').innerHTML = activity.length ? activity.slice(0,5).map(item => '<div class="activity-entry"><span class="activity-dot"></span><span><b>' + escapeHtml(item.message) + '</b><small>' + phtDate(item.occurredAt,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) + '</small></span></div>').join('') : '<div class="empty-inline">No recent changes.</div>';
+function renderSupplies() {
+  $("#supplies-list").innerHTML=state.supplies.length?state.supplies.map(s=>'<div class="product-entry supply-entry"><span><b>'+escapeHtml(s.name)+'</b></span><span>'+escapeHtml(s.unit)+'</span><b>'+s.quantity+'</b><span>'+s.reorderAt+'</span><span>'+badge(s.quantity<=s.reorderAt?"Low stock":"In stock")+' <button class="table-action" data-edit-supply="'+s.id+'">Edit</button><button class="table-action danger" data-delete-supply="'+s.id+'">Delete</button></span></div>').join(""):'<div class="order-empty">Add ingredients and supplies to begin tracking them.</div>';
 }
-function renderAll() {
-  setHeaderDate(); renderProfile(); renderCategories(); renderProducts(); renderCart(); renderOrders(); renderProductsAdmin(); renderDashboard();
+function renderCustomers() {
+  $("#customers-list").innerHTML=state.customers.length?state.customers.map(c=>'<div class="product-entry customer-entry"><span><b>'+escapeHtml(c.name||"Customer")+'</b></span><span>'+escapeHtml(c.contactNumber)+'</span><b>'+c.orderCount+'</b><span>'+dateTime(c.lastOrderAt)+'</span><span>'+money(c.paidTotal)+'</span></div>').join(""):'<div class="order-empty">Customers will be listed after their first order.</div>';
 }
-async function loadAll() {
+async function loadEverything({announce=false}={}) {
   try {
-    const [products, orders, profile, dashboard] = await Promise.all([
-      api('/products?includeUnavailable=true'), api('/orders'), api('/profile'), api('/dashboard')
+    const [products,orders,profile,dashboard,payments,supplies,customers]=await Promise.all([
+      api("/products?includeUnavailable=true"),api("/orders"),api("/profile"),api("/dashboard"),api("/payments"),api("/supplies"),api("/customers")
     ]);
-    state.products = products; state.orders = orders; state.profile = profile; state.dashboard = dashboard;
-    renderAll();
-  } catch (error) {
-    toast(error.message.includes('Failed to fetch') ? 'Connect to the Java service and Kapeng Barako database to continue.' : error.message);
+    if(announce&&state.initialOrdersLoaded){const newOnes=orders.filter(o=>!state.knownOrders.has(o.orderNumber));newOnes.forEach(o=>{if(["PENDING","PENDING_PAYMENT"].includes(o.status))toast("New order "+o.orderNumber+" · "+money(o.total));});}
+    state.products=products;state.orders=orders;state.profile=profile;state.dashboard=dashboard;state.payments=payments;state.supplies=supplies;state.customers=customers;
+    state.knownOrders=new Set(orders.map(o=>o.orderNumber));state.initialOrdersLoaded=true;
+    renderProfile();renderOverview();renderOrders();renderProducts();renderSupplies();renderCustomers();
+  } catch(error) { toast(error.message); }
+}
+function openOrder(orderNumber) {
+  const o=state.orders.find(row=>row.orderNumber===orderNumber);if(!o)return;
+  $("#order-dialog-title").textContent="Order "+o.orderNumber;
+  const paid=o.paymentStatus==="PAID"&&!o.demoPayment;
+  $("#order-detail-body").innerHTML='<dl class="detail-list"><dt>Customer</dt><dd>'+escapeHtml(o.customerName||"Customer")+'</dd><dt>Contact number</dt><dd>'+escapeHtml(o.contactNumber||"—")+'</dd><dt>Order date</dt><dd>'+dateTime(o.createdAt)+'</dd><dt>Payment method / status</dt><dd>'+methodName(o.paymentMethod)+' · '+badge(o.paymentStatus)+'</dd><dt>Order status</dt><dd>'+badge(o.status)+'</dd><dt>Items</dt><dd>'+o.items.map(i=>escapeHtml(i.name)+" · "+escapeHtml(i.size)+" · "+i.quantity+" × "+money(i.unitPrice)+" = "+money(i.lineTotal)).join("<br>")+'</dd><dt>Subtotal</dt><dd>'+money(o.total)+'</dd><dt>Total</dt><dd>'+money(o.total)+'</dd><dt>Customer instructions</dt><dd>'+escapeHtml(o.instructions||"None")+'</dd>'+(o.voidReason?'<dt>Cancellation reason</dt><dd>'+escapeHtml(o.voidReason)+'</dd>':'')+'</dl><div class="detail-actions">'+(paid?'<a class="table-action" href="/api/orders/'+encodeURIComponent(o.orderNumber)+'/receipt" target="_blank" rel="noopener">Download PDF receipt</a>':'')+'<button class="table-action" data-print-order="'+escapeHtml(o.orderNumber)+'">Print order details</button></div>';
+  const actions=$("#order-status-actions");actions.innerHTML="";
+  if(!["COMPLETED","CANCELLED"].includes(o.status)){
+    const next=({PENDING:"Confirm order",PENDING_PAYMENT:"Cancel unpaid order",CONFIRMED:"Mark preparing",PREPARING:"Mark ready for pickup",READY:"Mark completed"})[o.status];
+    if(o.paymentStatus==="PAID"&&next){const target=({PENDING:"CONFIRMED",CONFIRMED:"PREPARING",PREPARING:"READY",READY:"COMPLETED"})[o.status];if(target)actions.insertAdjacentHTML("beforeend",'<button class="primary-small" data-order-transition="'+target+'" data-order="'+escapeHtml(o.orderNumber)+'">'+next+'</button>');}
+    actions.insertAdjacentHTML("beforeend",'<button class="secondary-button danger" data-order-transition="CANCELLED" data-order="'+escapeHtml(o.orderNumber)+'">Reject / cancel</button>');
   }
+  $("#order-dialog").showModal();
 }
-function switchView(view) {
-  for (const key of ['overview','menu','orders','products']) $('#' + key + '-view').classList.toggle('hidden', key !== view);
-  document.querySelectorAll('.nav-link').forEach(button => button.classList.toggle('active', button.dataset.view === view));
-  $('#crumb-view').textContent = ({overview:'Overview',menu:'Point of sale',orders:'Transactions',products:'Products'})[view];
-  if (view === 'menu') { renderCategories(); renderProducts(); renderCart(); }
+function editProduct(product=null) {
+  $("#product-form").reset();$("#product-id").value=product?.id||"";$("#product-dialog-title").textContent=product?"Edit product":"Add product";
+  $("#product-name").value=product?.name||"";$("#product-category").value=product?.category||"Coffee";$("#product-description").value=product?.description||"";
+  $("#product-price").value=product?.price||"";$("#product-stock").value=product?.stockQuantity??"";$("#product-sizes").value=(product?.sizes||["Regular"]).join(", ");
+  $("#product-available").checked=product?.available??true;$("#product-dialog").showModal();
 }
-function openReceipt(order) {
-  state.receiptOrder = order;
-  $('#receipt-eyebrow').textContent = 'PAYMENT CONFIRMED';
-  $('#receipt-message').textContent = 'Would you like to print your receipt?';
-  $('#receipt-order').innerHTML = '<b>' + escapeHtml(order.orderNumber) + '</b><span>' + money(order.total) + ' · ' + methodName(order.paymentMethod) + '</span>';
-  $('#receipt-dialog').showModal();
+function editSupply(supply=null) {
+  $("#supply-form").reset();$("#supply-id").value=supply?.id||"";$("#supply-dialog-title").textContent=supply?"Edit supply":"Add supply";
+  $("#supply-name").value=supply?.name||"";$("#supply-unit").value=supply?.unit||"";$("#supply-quantity").value=supply?.quantity??0;$("#supply-reorder").value=supply?.reorderAt??0;$("#supply-dialog").showModal();
 }
-function openProductEditor(product) {
-  $('#product-form').reset();
-  $('#product-id').value = product?.id || '';
-  $('#product-dialog-title').textContent = product ? 'Edit product' : 'Add product';
-  $('#product-name').value = product?.name || '';
-  $('#product-category').value = product?.category || 'Coffee';
-  $('#product-description').value = product?.description || '';
-  $('#product-price').value = product?.price || '';
-  $('#product-stock').value = product?.stockQuantity ?? '';
-  $('#product-available').checked = product?.available ?? true;
-  $('#product-dialog').showModal();
+async function updateOrderStatus(orderNumber,status,reason) {
+  await api("/orders/"+encodeURIComponent(orderNumber)+"/status",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({status,reason:reason||null})});
+  $("#order-dialog").close();await loadEverything();toast("Order "+status.toLowerCase()+".");
 }
-function setPaymentMethod(method) {
-  state.paymentMethod = method;
-  document.querySelectorAll('.method').forEach(button => button.classList.toggle('active', button.dataset.method === method));
-  const cash = method === 'CASH';
-  $('#cash-fields').classList.toggle('hidden', !cash);
-  const onlineLabels = {GCASH:'Complete GCash payment',MAYA:'Complete Maya payment',CARD:'Complete card payment'};
-  $('#finish-sale').innerHTML = cash ? 'Complete cash sale <span>→</span>' : onlineLabels[method] + ' <span>→</span>';
+async function runReport() {
+  const from=$("#report-from").value,to=$("#report-to").value;
+  const report=await api("/sales-report?from="+encodeURIComponent(from)+"&to="+encodeURIComponent(to));
+  $("#report-total").textContent=money(report.totalSales);$("#report-count").textContent=report.completedOrders;
+  $("#report-methods").innerHTML=Object.entries(report.paymentBreakdown).map(([method,amount])=>'<div class="method-row"><span>'+methodName(method)+'</span><b>'+money(amount)+'</b></div>').join("");
 }
-async function submitOrder() {
-  const total = [...state.cart.values()].reduce((sum,row)=>sum + Number(row.product.price)*row.quantity,0);
-  const received = Number($('#amount-received').value || 0);
-  if (state.paymentMethod === 'CASH' && received < total) { toast('Amount received must cover the total.'); return; }
-  const button = $('#finish-sale'); button.disabled = true;
-  try {
-    const order = await api('/orders', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({
-      items:[...state.cart.values()].map(row=>({productId:row.product.id,quantity:row.quantity})),
-      paymentMethod:state.paymentMethod, amountReceived:state.paymentMethod === 'CASH' ? received : null,
-      customerName:$('#customer-name').value.trim() || null
-    })});
-    $('#payment-dialog').close(); state.cart.clear(); $('#customer-name').value=''; renderCart();
-    if (order.checkoutUrl) { toast('Opening secure payment checkout…'); window.location.assign(order.checkoutUrl); return; }
-    await loadAll(); openReceipt(order);
-  } catch (error) { toast(error.message); }
-  finally { button.disabled = false; }
-}
-async function handlePaymentReturn() {
-  const params = new URLSearchParams(location.search);
-  const action = params.get('payment'); const orderNumber = params.get('order');
-  if (!action || !orderNumber) return;
-  history.replaceState({}, '', location.pathname);
-  if (action === 'cancel') {
-    try { await api('/orders/' + encodeURIComponent(orderNumber), {method:'DELETE'}); } catch {}
-    await loadAll(); toast('Checkout canceled. No payment was recorded.');
-    return;
-  }
-  for (let attempt=0; attempt<20; attempt++) {
-    try {
-      const order = await api('/orders/' + encodeURIComponent(orderNumber));
-      if (order.paymentStatus === 'PAID') { await loadAll(); openReceipt(order); return; }
-    } catch {}
-    await new Promise(resolve => setTimeout(resolve, 1500));
-  }
-  toast('Payment is still pending. The order will update when PayMongo confirms it.');
-  await loadAll();
-}
-document.addEventListener('click', async event => {
-  const jump = event.target.closest('[data-jump]');
-  if (jump) { switchView(jump.dataset.jump); return; }
-  const productCard = event.target.closest('.product-card');
-  if (productCard) { addToCart(productCard.dataset.id); return; }
-  const categoryButton = event.target.closest('[data-category]');
-  if (categoryButton) { state.category = categoryButton.dataset.category; renderCategories(); renderProducts(); return; }
-  const quantityButton = event.target.closest('[data-step]');
-  if (quantityButton) { const row=state.cart.get(Number(quantityButton.dataset.id)); if(row){row.quantity+=Number(quantityButton.dataset.step);if(row.quantity<1)state.cart.delete(Number(quantityButton.dataset.id));renderCart();}return; }
-  const nav = event.target.closest('.nav-link');
-  if (nav) { switchView(nav.dataset.view); return; }
-  const method = event.target.closest('.method');
-  if (method) { setPaymentMethod(method.dataset.method); return; }
-  const edit = event.target.closest('[data-edit-product]');
-  if (edit) { openProductEditor(state.products.find(p=>p.id===Number(edit.dataset.editProduct))); return; }
-  const remove = event.target.closest('[data-delete-product]');
-  if (remove && window.confirm('Delete this product from the menu? Past receipts keep their saved item and price.')) {
-    try { await api('/products/' + remove.dataset.deleteProduct,{method:'DELETE'}); await loadAll(); toast('Product removed from menu.'); } catch(error) { toast(error.message); }
-  }
+document.addEventListener("click",async event=>{
+  const nav=event.target.closest("[data-view]");if(nav){setView(nav.dataset.view);return;}
+  const jump=event.target.closest("[data-jump]");if(jump){setView(jump.dataset.jump);return;}
+  const detail=event.target.closest("[data-order-detail]");if(detail){openOrder(detail.dataset.orderDetail);return;}
+  const status=event.target.closest("[data-order-transition]");
+  if(status){let reason=null;if(status.dataset.orderTransition==="CANCELLED"){reason=window.prompt("Enter the reason for rejecting or cancelling this order:");if(!reason||!reason.trim())return;}try{await updateOrderStatus(status.dataset.order,status.dataset.orderTransition,reason.trim());}catch(e){toast(e.message);}return;}
+  const print=event.target.closest("[data-print-order]");if(print){const order=state.orders.find(o=>o.orderNumber===print.dataset.printOrder);if(order)printOrder(order);return;}
+  const edit=event.target.closest("[data-edit-product]");if(edit){editProduct(state.products.find(p=>p.id===Number(edit.dataset.editProduct)));return;}
+  const del=event.target.closest("[data-delete-product]");if(del&&confirm("Remove this product from future orders?")){try{await api("/products/"+del.dataset.deleteProduct,{method:"DELETE"});await loadEverything();toast("Product removed.");}catch(e){toast(e.message);}return;}
+  const supplyEdit=event.target.closest("[data-edit-supply]");if(supplyEdit){editSupply(state.supplies.find(s=>s.id===Number(supplyEdit.dataset.editSupply)));return;}
+  const supplyDelete=event.target.closest("[data-delete-supply]");if(supplyDelete&&confirm("Remove this supply record?")){try{await api("/supplies/"+supplyDelete.dataset.deleteSupply,{method:"DELETE"});await loadEverything();toast("Supply removed.");}catch(e){toast(e.message);}return;}
+  if(event.target.closest("#add-product"))editProduct();
+  if(event.target.closest("#add-supply"))editSupply();
+  if(event.target.closest("#refresh-orders")){try{const orders=await api("/orders");state.orders=orders;renderOrders();renderOverview();toast("Orders refreshed.");}catch(e){toast(e.message);}}
+  if(event.target.closest("#run-report")){try{await runReport();}catch(e){toast(e.message);}}
+  if(event.target.closest("[data-close]"))$("#"+event.target.closest("[data-close]").dataset.close).close();
 });
-$('#search').addEventListener('input',renderProducts);
-$('#clear-cart').addEventListener('click',()=>{state.cart.clear();renderCart();});
-$('#filter-button').addEventListener('click',()=>{state.category='All';renderCategories();renderProducts();$('#search').focus();});
-$('#checkout-button').addEventListener('click',()=>{
-  const total=[...state.cart.values()].reduce((sum,row)=>sum+Number(row.product.price)*row.quantity,0);
-  $('#modal-total').textContent=money(total);$('#amount-received').value=total.toFixed(2);$('#change-due').textContent=money(0);
-  setPaymentMethod('CASH');$('#payment-dialog').showModal();
-});
-$('#amount-received').addEventListener('input',()=>{const total=[...state.cart.values()].reduce((sum,row)=>sum+Number(row.product.price)*row.quantity,0);$('#change-due').textContent=money(Math.max(0,Number($('#amount-received').value||0)-total));});
-$('#payment-form').addEventListener('submit',event=>{if(event.submitter?.value==='cancel')return;event.preventDefault();submitOrder();});
-$('#add-product').addEventListener('click',()=>openProductEditor(null));
-document.querySelectorAll('[data-close]').forEach(button=>button.addEventListener('click',()=>$('#'+button.dataset.close).close()));
-$('#product-form').addEventListener('submit',async event=>{
-  event.preventDefault();
-  const id=$('#product-id').value;
-  const existing=state.products.find(product=>product.id===Number(id));
-  const payload={name:$('#product-name').value.trim(),category:$('#product-category').value.trim(),description:$('#product-description').value.trim(),price:Number($('#product-price').value),imageUrl:existing?.imageUrl||null,available:$('#product-available').checked,stockQuantity:$('#product-stock').value===''?null:Number($('#product-stock').value)};
+$("#product-form").addEventListener("submit",async event=>{
+  event.preventDefault();const id=$("#product-id").value;const existing=state.products.find(p=>p.id===Number(id));
+  const payload={name:$("#product-name").value.trim(),category:$("#product-category").value.trim(),description:$("#product-description").value.trim(),price:Number($("#product-price").value),imageUrl:existing?.imageUrl||null,available:$("#product-available").checked,stockQuantity:$("#product-stock").value===""?null:Number($("#product-stock").value),sizes:$("#product-sizes").value.split(",").map(x=>x.trim()).filter(Boolean)};
   const button=event.submitter;button.disabled=true;
-  try{
-    const product=await api(id?('/products/'+id):'/products',{method:id?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-    const image=$('#product-image').files[0];
-    if(image){const form=new FormData();form.append('file',image);await api('/products/'+product.id+'/image',{method:'POST',body:form});}
-    $('#product-dialog').close();await loadAll();toast('Product saved.');
-  }catch(error){toast(error.message);}finally{button.disabled=false;}
+  try{const product=await api(id?"/products/"+id:"/products",{method:id?"PUT":"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});const file=$("#product-image").files[0];if(file){const body=new FormData();body.append("file",file);await api("/products/"+product.id+"/image",{method:"POST",body});}$("#product-dialog").close();await loadEverything();toast("Product saved.");}catch(e){toast(e.message);}finally{button.disabled=false;}
 });
-$('#profile-form').addEventListener('submit',async event=>{
+$("#supply-form").addEventListener("submit",async event=>{
+  event.preventDefault();const id=$("#supply-id").value;const payload={name:$("#supply-name").value.trim(),unit:$("#supply-unit").value.trim(),quantity:Number($("#supply-quantity").value),reorderAt:Number($("#supply-reorder").value)};const button=event.submitter;button.disabled=true;
+  try{await api(id?"/supplies/"+id:"/supplies",{method:id?"PUT":"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});$("#supply-dialog").close();await loadEverything();toast("Supply saved.");}catch(e){toast(e.message);}finally{button.disabled=false;}
+});
+$("#profile-form").addEventListener("submit",async event=>{
   event.preventDefault();const button=event.submitter;button.disabled=true;
-  try{
-    const profile=await api('/profile',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('#profile-name').value.trim(),tagline:$('#profile-tagline').value.trim()})});
-    const photo=$('#profile-photo').files[0];
-    if(photo){const form=new FormData();form.append('file',photo);state.profile=await api('/profile/photo',{method:'POST',body:form});} else state.profile=profile;
-    renderProfile();$('#profile-dialog').close();toast('Owner profile updated.');
-  }catch(error){toast(error.message);}finally{button.disabled=false;}
+  try{let profile=await api("/profile",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:$("#profile-name").value.trim(),tagline:$("#profile-tagline").value.trim(),location:$("#business-location-setting").value.trim()})});const file=$("#profile-photo").files[0];if(file){const body=new FormData();body.append("file",file);profile=await api("/profile/photo",{method:"POST",body});}state.profile=profile;renderProfile();$("#profile-photo").value="";toast("Owner profile saved.");}catch(e){toast(e.message);}finally{button.disabled=false;}
 });
-$('#edit-profile').addEventListener('click',()=>$('#profile-dialog').showModal());
-$('#export-orders').addEventListener('click',()=>{
-  if(!state.orders.length){toast('There are no transactions to export.');return;}
-  const rows=[['Order','Customer','Items','Payment method','Payment status','Total PHP','Created at PHT'],...state.orders.map(o=>[o.orderNumber,o.customerName||'Walk-in',o.items.map(i=>i.quantity+' '+i.name).join('; '),methodName(o.paymentMethod),o.paymentStatus,o.total,phtDate(o.createdAt,{dateStyle:'short',timeStyle:'short'})])];
-  const csv=rows.map(row=>row.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\r\n');
-  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));link.download='kapeng-barako-transactions.csv';link.click();URL.revokeObjectURL(link.href);
+$("#settings-form").addEventListener("submit",async event=>{
+  event.preventDefault();try{state.profile=await api("/profile",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:state.profile.name,tagline:state.profile.tagline,location:$("#business-location-setting").value.trim()})});renderProfile();toast("Business location saved.");}catch(e){toast(e.message);}
 });
-$('#download-receipt').addEventListener('click',()=>{if(state.receiptOrder)location.href='/api/orders/'+encodeURIComponent(state.receiptOrder.orderNumber)+'/receipt';});
-$('#print-receipt').addEventListener('click',()=>{if(state.receiptOrder)window.open('/api/orders/'+encodeURIComponent(state.receiptOrder.orderNumber)+'/receipt?download=false','_blank','noopener');});
-$('#product-grid').addEventListener('keydown',event=>{if((event.key==='Enter'||event.key===' ')&&event.target.matches('.product-card')){event.preventDefault();addToCart(event.target.dataset.id);}});
-document.addEventListener('keydown',event=>{if(event.key==='/'&&!['INPUT','TEXTAREA'].includes(document.activeElement.tagName)){event.preventDefault();switchView('menu');$('#search').focus();}});
-setHeaderDate();setInterval(setHeaderDate,30000);
-const themeKey = 'kapeng-owner-theme';
-const themeButton = $('#theme-toggle');
-const savedTheme = localStorage.getItem(themeKey) || 'dark';
-document.documentElement.dataset.theme = savedTheme;
-themeButton.textContent = savedTheme === 'dark' ? '☼' : '☾';
-themeButton.setAttribute('aria-label', savedTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
-themeButton.addEventListener('click', () => {
-  const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-  document.documentElement.dataset.theme = theme;
-  localStorage.setItem(themeKey, theme);
-  themeButton.textContent = theme === 'dark' ? '☼' : '☾';
-  themeButton.setAttribute('aria-label', theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
+$("#export-orders").addEventListener("click",()=>{
+  const rows=[["Order","Customer","Phone","Products","Payment","Payment status","Order status","Total PHP","Created PHT"],...state.orders.map(o=>[o.orderNumber,o.customerName,o.contactNumber,itemSummary(o),methodName(o.paymentMethod),o.paymentStatus,o.status,o.total,dateTime(o.createdAt)])];
+  const csv=rows.map(row=>row.map(x=>'"'+String(x??"").replaceAll('"','""')+'"').join(",")).join("\r\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="kapeng-barako-orders.csv";a.click();URL.revokeObjectURL(a.href);
 });
-loadAll().then(handlePaymentReturn);
-if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(()=>{});
-
+$("#theme-toggle").addEventListener("click",()=>{const next=document.documentElement.dataset.theme==="dark"?"light":"dark";document.documentElement.dataset.theme=next;localStorage.setItem("kapeng-owner-theme",next);});
+const saved=localStorage.getItem("kapeng-owner-theme")||"dark";document.documentElement.dataset.theme=saved;$("#theme-toggle").textContent=saved==="dark"?"☼":"☾";
+fetch("/api/csrf",{credentials:"same-origin"}).then(r=>r.json()).then(d=>$("#logout-csrf").value=d.token).catch(()=>{});
+$("#today-label").textContent=dateTime(new Date());
+$("#report-from").value=todayPht();$("#report-to").value=todayPht();
+loadEverything().then(()=>runReport().catch(()=>{}));
+setInterval(()=>loadEverything({announce:true}),15000);
+if("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(()=>{});

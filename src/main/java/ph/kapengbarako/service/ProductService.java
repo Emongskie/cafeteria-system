@@ -34,6 +34,7 @@ public class ProductService {
     public ProductDto create(ProductInput input) {
         validateStock(input.stockQuantity());
         Product product = products.save(new Product(input.name().trim(), input.category().trim(), input.description(), input.price(), input.imageUrl(), input.available(), input.stockQuantity()));
+        product.setSizes(input.sizes());
         activity.save(new ActivityLog("Added product: " + product.getName(), Instant.now(clock)));
         return dto(product);
     }
@@ -43,6 +44,7 @@ public class ProductService {
         validateStock(input.stockQuantity());
         Product product = getEntity(id);
         product.update(input.name().trim(), input.category().trim(), input.description(), input.price(), input.imageUrl(), input.available(), input.stockQuantity());
+        product.setSizes(input.sizes());
         activity.save(new ActivityLog("Updated product: " + product.getName(), Instant.now(clock)));
         return dto(product);
     }
@@ -70,6 +72,6 @@ public class ProductService {
         if (quantity != null && quantity < 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Stock cannot be negative");
     }
     public static ProductDto dto(Product p) {
-        return new ProductDto(p.getId(), p.getName(), p.getCategory(), p.getDescription(), p.getPrice(), p.getImageUrl(), p.isAvailable(), p.getStockQuantity(), p.getUpdatedAt());
+        return new ProductDto(p.getId(), p.getName(), p.getCategory(), p.getDescription(), p.getPrice(), p.getImageUrl(), p.isAvailable(), p.getStockQuantity(), p.getSizes(), p.getUpdatedAt());
     }
 }

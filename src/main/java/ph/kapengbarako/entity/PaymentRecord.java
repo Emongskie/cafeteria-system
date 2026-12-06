@@ -45,8 +45,9 @@ public class PaymentRecord {
     }
     public void setCheckout(String sessionId, String url, Instant now) { providerSessionId = sessionId; checkoutUrl = url; updatedAt = now; }
     public void markPaid(String paymentId, Instant now) { status = "PAID"; providerPaymentId = paymentId; updatedAt = now; }
+    public void markFailed(String paymentId, Instant now) { if (!"PAID".equals(status)) { status = "FAILED"; providerPaymentId = paymentId; updatedAt = now; } }
+    public void markRefunded(Instant now) { status = "REFUNDED"; updatedAt = now; }
     public void markCashPaid(Instant now) { status = "PAID"; updatedAt = now; }
-    public void markDemoPaid(Instant now) { status = "PAID"; demoPayment = true; updatedAt = now; }
     public void cancelPending(Instant now) { if ("PENDING".equals(status)) { status = "CANCELLED"; updatedAt = now; } }
     public Long getId() { return id; }
     public ShopOrder getOrder() { return order; }
@@ -60,4 +61,3 @@ public class PaymentRecord {
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }
-

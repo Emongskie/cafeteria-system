@@ -24,6 +24,12 @@ public class ShopOrder {
     private String orderNumber;
     @Column(length = 120)
     private String customerName;
+    @Column(name = "contact_number", length = 40)
+    private String contactNumber;
+    @Column(length = 500)
+    private String instructions;
+    @Column(name = "void_reason", length = 500)
+    private String voidReason;
     @Column(nullable = false, length = 24)
     private String status;
     @Column(name = "payment_method", nullable = false, length = 24)
@@ -48,12 +54,17 @@ public class ShopOrder {
         this.paymentMethod = paymentMethod; this.paymentStatus = paymentStatus; this.total = total;
         this.amountReceived = amountReceived; this.changeAmount = changeAmount; this.createdAt = createdAt;
     }
+    public void setCustomerDetails(String contactNumber, String instructions) { this.contactNumber = contactNumber; this.instructions = instructions; }
     public void addItem(OrderItem item) { items.add(item); item.setOrder(this); }
-    public void markPaid() { paymentStatus = "PAID"; status = "COMPLETED"; }
-    public void cancelPending() { if ("PENDING_PAYMENT".equals(status)) { status = "CANCELLED"; paymentStatus = "CANCELLED"; } }
+    public void markPaid() { paymentStatus = "PAID"; if ("PENDING_PAYMENT".equals(status)) status = "PENDING"; }
+    public void updateStatus(String status, String reason) { this.status = status; this.voidReason = reason; if ("CANCELLED".equals(status) && "PENDING".equals(paymentStatus)) paymentStatus = "CANCELLED"; }
+    public void cancelPending() { if ("PENDING_PAYMENT".equals(status)) { status = "CANCELLED"; paymentStatus = "CANCELLED"; voidReason = "Customer left PayMongo checkout before paying"; } }
     public Long getId() { return id; }
     public String getOrderNumber() { return orderNumber; }
     public String getCustomerName() { return customerName; }
+    public String getContactNumber() { return contactNumber; }
+    public String getInstructions() { return instructions; }
+    public String getVoidReason() { return voidReason; }
     public String getStatus() { return status; }
     public String getPaymentMethod() { return paymentMethod; }
     public String getPaymentStatus() { return paymentStatus; }

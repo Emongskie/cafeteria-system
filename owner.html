@@ -1,136 +1,61 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f7f5f0">
-  <meta name="description" content="Kapeng Barako coffee shop ordering and management system">
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="app.css">
-  <title>Kapeng Barako | Coffee Shop</title>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#17110e"><meta name="description" content="Kapeng Barako owner dashboard">
+  <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="app.css"><title>Kapeng Barako | Owner dashboard</title>
 </head>
 <body class="owner-app">
 <div class="app-shell">
   <aside class="sidebar">
-    <a class="brand" href="#overview" aria-label="Kapeng Barako home">
-      <span class="brand-mark">K</span><span class="brand-copy">Kapeng Barako<small>Para sa puso mong ginago.</small></span>
-    </a>
-    <div class="side-label">OWNER WORKSPACE</div>
-    <nav class="side-nav" aria-label="Main navigation">
-      <button class="nav-link active" data-view="overview"><span class="nav-icon">▦</span>Overview</button>
-      <button class="nav-link" data-view="menu"><span class="nav-icon">▣</span>Point of sale</button>
-      <button class="nav-link" data-view="orders"><span class="nav-icon">▤</span>Orders <span class="nav-count" id="order-count">0</span></button>
-      <button class="nav-link" data-view="products"><span class="nav-icon">＋</span>Products</button>
-      <a class="nav-link store-nav-link" href="/"> <span class="nav-icon">↗</span>Open storefront</a>
+    <a class="brand" href="#overview"><span class="brand-mark">K</span><span class="brand-copy">Kapeng Barako<small>OWNER DASHBOARD</small></span></a>
+    <div class="side-label">SHOP MANAGEMENT</div>
+    <nav class="side-nav" aria-label="Owner sections">
+      <button class="nav-link active" data-view="overview">▦ <span>Dashboard</span></button>
+      <button class="nav-link" data-view="orders">▤ <span>Orders</span><span class="nav-count" id="incoming-count">0</span></button>
+      <button class="nav-link" data-view="history">◷ <span>Order history</span></button>
+      <button class="nav-link" data-view="products">▣ <span>Products</span></button>
+      <button class="nav-link" data-view="inventory">▥ <span>Inventory</span></button>
+      <button class="nav-link" data-view="supplies">▧ <span>Supplies</span></button>
+      <button class="nav-link" data-view="reports">▨ <span>Sales reports</span></button>
+      <button class="nav-link" data-view="customers">♙ <span>Customers</span></button>
+      <button class="nav-link" data-view="profile">◎ <span>Owner profile</span></button>
+      <button class="nav-link" data-view="settings">⚙ <span>Settings</span></button>
     </nav>
-    <div class="sidebar-bottom">
-      <div class="staff owner-staff"><div class="avatar"><img id="owner-avatar" src="icon.svg" alt="Owner"></div>
-        <div><b id="owner-name">Mark De Salsal</b><small>Owner</small></div>
-        <button class="staff-more" id="edit-profile" aria-label="Edit owner profile" title="Edit owner profile">···</button>
-      </div>
-    </div>
+    <div class="sidebar-bottom"><a class="nav-link store-nav-link" href="/">↗ <span>Open customer website</span></a><div class="staff"><div class="avatar"><img id="owner-avatar" src="icon.svg" alt="Owner"></div><div><b id="owner-name">Owner</b><small>Owner</small></div></div></div>
   </aside>
   <main class="main-content">
-    <header class="topbar"><div class="breadcrumbs">Kapeng Barako <span>/</span> <b id="crumb-view">Overview</b></div>
-      <div class="top-actions"><span class="date-chip" id="today-label"></span><span class="pht-chip">PHT</span><a class="storefront-chip" href="/" target="_blank" rel="noopener">View shop ↗</a><button class="icon-button theme-toggle" id="theme-toggle" type="button" aria-label="Switch to light mode" title="Switch theme">☼</button></div>
-    </header>
-
-    <section class="view" id="overview-view">
-      <div class="welcome-row"><div><div class="eyebrow">OWNER DASHBOARD <span class="sun">✳</span></div>
-        <h1>Mabuhay, <span id="welcome-owner">Mark</span>.</h1><p class="subtitle">Here is how your coffee shop is doing today.</p></div>
-        <button class="primary-small" data-jump="menu">＋ New order</button>
-      </div>
-      <div class="stats-row">
-        <article class="stat-card"><span class="stat-icon blush">↗</span><div><small>Sales today</small><b id="sales-total">₱0.00</b></div></article>
-        <article class="stat-card"><span class="stat-icon sage">▤</span><div><small>Orders today</small><b id="sales-orders">0</b></div></article>
-        <article class="stat-card"><span class="stat-icon gold">☕</span><div><small>Menu products</small><b id="sales-products">0</b></div></article>
-        <article class="stat-card"><span class="stat-icon gold">◈</span><div><small>Low stock</small><b id="low-stock-items">0</b></div></article>
-        <article class="stat-card"><span class="stat-icon sage">✓</span><div><small>Completed</small><b id="completed-orders">0</b></div></article>
-        <article class="stat-card"><span class="stat-icon blush">↺</span><div><small>Cancelled</small><b id="voided-orders">0</b></div></article>
-      </div>
-      <div class="dashboard-grid">
-        <section class="dashboard-card sales-card"><div class="section-heading"><div><h2>Sales overview</h2><p>Paid orders · last 7 days</p></div><span class="chart-caption">PHP</span></div><div class="sales-chart" id="sales-chart"></div></section>
-        <section class="dashboard-card methods-card"><div class="section-heading"><div><h2>Payment methods</h2><p>Today’s completed sales</p></div></div><div id="payment-breakdown"></div></section>
-        <section class="dashboard-card recent-card"><div class="section-heading"><div><h2>Recent transactions</h2><p>Latest orders from your counter</p></div><button class="text-button" data-jump="orders">View all</button></div><div class="recent-list" id="recent-list"></div></section>
-        <section class="dashboard-card activity-card"><div class="section-heading"><div><h2>Recent activity</h2><p>Updates from your workspace</p></div></div><div class="activity-list" id="activity-list"></div>
-          <button class="manage-shortcut" data-jump="products"><span>▦</span><span><b>Manage your menu</b><small>Add products, update prices and stock</small></span><span class="arrow">→</span></button>
-        </section>
-        <section class="dashboard-card queue-card"><div class="section-heading"><div><h2>Order queue</h2><p>Latest orders and their current status</p></div><button class="text-button" data-jump="orders">View all</button></div><div class="queue-list" id="queue-list"></div></section>
-        <section class="dashboard-card stock-card"><div class="section-heading"><div><h2>Inventory status</h2><p>Products with limited stock</p></div><button class="text-button" data-jump="products">Manage</button></div><div class="stock-list" id="stock-list"></div></section>
-      </div>
-    </section>
-
-    <section class="view hidden" id="menu-view">
-      <div class="section-heading page-heading"><div><div class="eyebrow">FRESHLY MADE, JUST FOR YOU</div><h1>Point of sale</h1><p>Choose something delicious for the order.</p></div>
-        <span class="item-count" id="item-count">0 items</span></div>
-      <div class="workspace-grid">
-        <section class="catalog">
-          <div class="catalog-tools"><label class="search-box"><span>⌕</span><input id="search" type="search" placeholder="Search drinks and treats" autocomplete="off"><kbd>/</kbd></label><button class="filter-button" id="filter-button">☷ <span>All items</span></button></div>
-          <div class="categories" id="categories" aria-label="Menu categories"></div>
-          <div class="product-grid" id="product-grid"></div>
-        </section>
-        <aside class="cart-panel" aria-label="Current order">
-          <div class="cart-header"><div><div class="cart-kicker">NEW ORDER <span class="order-dot"></span></div><h2>Your order</h2></div><button class="clear-button" id="clear-cart">Clear all</button></div>
-          <div class="customer-field"><span class="person-icon">♙</span><input id="customer-name" type="text" placeholder="Add customer name" maxlength="40"></div>
-          <div class="cart-items" id="cart-items"><div class="empty-cart"><span>☕</span><b>Your order is waiting</b><p>Tap a menu item to get started.</p></div></div>
-          <div class="cart-summary"><div class="summary-line"><span>Subtotal</span><b id="subtotal">₱0.00</b></div><div class="summary-total"><span>Total due</span><b id="total">₱0.00</b></div>
-            <button class="checkout-button" id="checkout-button" disabled><span>Continue to payment</span><b id="checkout-total">₱0.00</b></button>
-            <div class="secure-note">Orders save to the Kapeng Barako database.</div>
-          </div>
-        </aside>
-      </div>
-    </section>
-
-    <section class="view hidden" id="orders-view">
-      <div class="section-heading order-heading"><div><div class="eyebrow">SALES LEDGER</div><h1>Transactions</h1><p class="subtitle">Payment state updates from verified gateway notifications.</p></div><button class="export-button" id="export-orders">↓ <span>Export CSV</span></button></div>
-      <div class="orders-card"><div class="orders-table-head"><span>ORDER</span><span>CUSTOMER</span><span>ITEMS</span><span>PAYMENT</span><span>STATUS</span><span>TOTAL</span><span>TIME</span></div><div id="orders-list"></div></div>
-    </section>
-
-    <section class="view hidden" id="products-view">
-      <div class="section-heading order-heading"><div><div class="eyebrow">OWNER WORKSPACE</div><h1>Product management</h1><p class="subtitle">Keep your menu, prices and availability up to date.</p></div><button class="primary-small" id="add-product">＋ Add product</button></div>
-      <div class="orders-card product-table-card"><div class="products-table-head"><span>PRODUCT</span><span>CATEGORY</span><span>PRICE</span><span>STOCK</span><span>STATUS</span><span>ACTIONS</span></div><div id="products-list"></div></div>
-    </section>
-
-    <footer class="main-footer"><span>Kapeng Barako · Every cup tells a story.</span><span>LOCAL OWNER WORKSPACE <b>·</b> ASIA/MANILA</span></footer>
+    <header class="topbar"><div class="breadcrumbs">Kapeng Barako <span>/</span> <b id="crumb-view">Dashboard</b></div><div class="top-actions"><span id="today-label"></span><span class="pht-chip">PHT</span><button class="icon-button theme-toggle" id="theme-toggle" type="button" aria-label="Switch theme">☼</button><form action="/logout" method="post" id="logout-form"><input type="hidden" name="_csrf" id="logout-csrf"><button class="secondary-button" type="submit">Sign out</button></form></div></header>
+    <div class="owner-content">
+      <section class="view" id="overview-view">
+        <div class="welcome-row"><div><span class="eyebrow">KAPENG BARAKO · ANTIPOLO CITY</span><h1>Welcome back, <span id="welcome-owner">Owner</span>.</h1><p class="subtitle">A quick look at your shop today.</p></div><a class="storefront-chip" href="/">View customer website ↗</a></div>
+        <div class="stats-row"><article class="stat-card"><small>Completed sales today</small><b id="sales-total">₱0.00</b></article><article class="stat-card"><small>New paid orders</small><b id="pending-orders">0</b></article><article class="stat-card"><small>Low-stock products</small><b id="low-stock-items">0</b></article><article class="stat-card"><small>Completed orders</small><b id="completed-orders">0</b></article></div>
+        <div class="dashboard-grid">
+          <section class="dashboard-card"><div class="section-heading"><div><h2>Incoming order queue</h2><p>New paid customer orders</p></div><button class="text-button" data-jump="orders">Manage orders</button></div><div id="queue-list" class="queue-list"></div></section>
+          <section class="dashboard-card"><div class="section-heading"><div><h2>Inventory alerts</h2><p>Products at or below reorder level</p></div><button class="text-button" data-jump="inventory">View inventory</button></div><div id="stock-list" class="stock-list"></div></section>
+          <section class="dashboard-card"><div class="section-heading"><div><h2>Payment monitoring</h2><p>Latest gateway transactions</p></div></div><div id="payment-list" class="payment-list"></div></section>
+          <section class="dashboard-card"><div class="section-heading"><div><h2>Recent activity</h2><p>Owner workspace updates</p></div></div><div id="activity-list"></div></section>
+        </div>
+      </section>
+      <section class="view hidden" id="orders-view"><div class="section-heading page-heading"><div><span class="eyebrow">CUSTOMER CHECKOUTS · AUTO REFRESH</span><h1>Orders</h1><p>Accept verified payments and move each order through preparation and pickup.</p></div><button class="export-button" id="refresh-orders">Refresh orders</button></div><div class="orders-card"><div class="orders-table-head order-columns"><span>ORDER</span><span>CUSTOMER / CONTACT</span><span>ITEMS</span><span>PAYMENT</span><span>STATUS</span><span>TOTAL</span><span>DETAILS</span></div><div id="orders-list"></div></div></section>
+      <section class="view hidden" id="history-view"><div class="section-heading page-heading"><div><span class="eyebrow">AUDIT LEDGER</span><h1>Order history</h1><p>Completed and cancelled orders remain available for audit and receipts.</p></div><button class="export-button" id="export-orders">Export CSV</button></div><div class="orders-card"><div class="orders-table-head order-columns"><span>ORDER</span><span>CUSTOMER / CONTACT</span><span>ITEMS</span><span>PAYMENT</span><span>STATUS</span><span>TOTAL</span><span>DETAILS</span></div><div id="history-list"></div></div></section>
+      <section class="view hidden" id="products-view"><div class="section-heading page-heading"><div><span class="eyebrow">MENU CATALOG</span><h1>Products</h1><p>Update prices, available sizes, photos, and ordering availability.</p></div><button class="primary-small" id="add-product">＋ Add product</button></div><div class="orders-card"><div class="products-table-head"><span>PRODUCT</span><span>CATEGORY</span><span>PRICE</span><span>SIZES</span><span>STOCK</span><span>STATUS / ACTIONS</span></div><div id="products-list"></div></div></section>
+      <section class="view hidden" id="inventory-view"><div class="section-heading page-heading"><div><span class="eyebrow">REORDER WATCH</span><h1>Inventory</h1><p>Set stock and low-stock thresholds from Products.</p></div></div><div class="orders-card"><div class="products-table-head"><span>PRODUCT</span><span>CATEGORY</span><span>ON HAND</span><span>REORDER LEVEL</span><span>STATUS</span></div><div id="inventory-list"></div></div></section>
+      <section class="view hidden" id="supplies-view"><div class="section-heading page-heading"><div><span class="eyebrow">SHOP OPERATIONS</span><h1>Supplies</h1><p>Track ingredients and operating supplies.</p></div><button class="primary-small" id="add-supply">＋ Add supply</button></div><div class="orders-card"><div class="products-table-head"><span>SUPPLY</span><span>UNIT</span><span>QUANTITY</span><span>REORDER AT</span><span>STATUS / ACTIONS</span></div><div id="supplies-list"></div></div></section>
+      <section class="view hidden" id="reports-view"><div class="section-heading page-heading"><div><span class="eyebrow">PAID AND COMPLETED ONLY</span><h1>Sales reports</h1><p>Cancelled, pending, and unpaid orders are excluded.</p></div></div><div class="report-filter"><label>From <input id="report-from" type="date"></label><label>To <input id="report-to" type="date"></label><button class="primary-small" id="run-report">Run report</button></div><div class="stats-row"><article class="stat-card"><small>Net completed sales</small><b id="report-total">₱0.00</b></article><article class="stat-card"><small>Completed transactions</small><b id="report-count">0</b></article></div><div class="dashboard-card"><div class="section-heading"><div><h2>Payment method breakdown</h2><p>Verified payments in the selected date range</p></div></div><div id="report-methods"></div></div></section>
+      <section class="view hidden" id="customers-view"><div class="section-heading page-heading"><div><span class="eyebrow">CUSTOMER DIRECTORY</span><h1>Customers</h1><p>Customer records are grouped by contact number from submitted orders.</p></div></div><div class="orders-card"><div class="products-table-head"><span>NAME</span><span>CONTACT NUMBER</span><span>ORDERS</span><span>LAST ORDER</span><span>COMPLETED SPEND</span></div><div id="customers-list"></div></div></section>
+      <section class="view hidden" id="profile-view"><div class="section-heading page-heading"><div><span class="eyebrow">OWNER ACCOUNT</span><h1>Owner profile</h1><p>Update the owner details shown in the dashboard and receipts.</p></div></div><form id="profile-form" class="settings-card"><label>Owner name<input class="form-input" id="profile-name" maxlength="120" required></label><label>Tagline<input class="form-input" id="profile-tagline" maxlength="180" required></label><label>Owner portrait<input class="form-input" id="profile-photo" type="file" accept="image/jpeg,image/png"></label><button class="primary-small" type="submit">Save profile</button></form></section>
+      <section class="view hidden" id="settings-view"><div class="section-heading page-heading"><div><span class="eyebrow">BUSINESS INFORMATION</span><h1>Settings</h1><p>Keep your public location and operating details current.</p></div></div><form id="settings-form" class="settings-card"><label>Business location<input class="form-input" id="business-location-setting" maxlength="220" required></label><p class="subtitle">Default: Antipolo City, Rizal, Philippines. Do not add a street address unless the business confirms it.</p><button class="primary-small" type="submit">Save settings</button></form></section>
+    </div>
+    <footer class="main-footer">Kapeng Barako · <span id="footer-location">Antipolo City, Rizal, Philippines</span> · <span>Asia/Manila</span></footer>
   </main>
 </div>
-
-<dialog id="payment-dialog" class="payment-dialog"><form method="dialog" id="payment-form">
-  <button class="modal-close" value="cancel" aria-label="Close">×</button><div class="modal-icon">✳</div><div class="eyebrow">ALMOST THERE</div><h2>Take payment</h2><p class="modal-subtitle">Select how you’d like to pay for this order.</p>
-  <div class="payment-total"><span>Total due</span><b id="modal-total">₱0.00</b></div>
-  <div class="payment-methods"><button type="button" class="method active" data-method="CASH">◉ <span>Cash</span></button><button type="button" class="method" data-method="GCASH">▣ <span>GCash</span></button><button type="button" class="method" data-method="MAYA">◉ <span>Maya</span></button><button type="button" class="method" data-method="CARD">▰ <span>Card</span></button></div>
-  <div id="cash-fields"><label class="amount-label" for="amount-received">Amount received</label><div class="amount-input"><span>₱</span><input id="amount-received" inputmode="decimal" type="number" min="0" step="0.01" placeholder="0.00"></div><div class="change-row"><span>Change</span><b id="change-due">₱0.00</b></div></div>
-  <button class="finish-button" id="finish-sale" value="default">Complete cash sale <span>→</span></button><button class="cancel-button" value="cancel">Go back to order</button>
-</form></dialog>
-
-<dialog id="receipt-dialog" class="payment-dialog"><form method="dialog">
-  <button class="modal-close" value="cancel" aria-label="Close">×</button><div class="modal-icon">✓</div><div class="eyebrow" id="receipt-eyebrow">PAYMENT CONFIRMED</div><h2>Order complete</h2><p class="modal-subtitle" id="receipt-message">Would you like to print your receipt?</p>
-  <div class="receipt-order" id="receipt-order"></div>
-  <div class="receipt-actions"><button type="button" class="finish-button" id="print-receipt">Print receipt</button><button type="button" class="secondary-button" id="download-receipt">Download PDF</button></div>
-  <button class="cancel-button" value="cancel">Done</button>
-</form></dialog>
-
-<dialog id="product-dialog" class="payment-dialog form-dialog"><form id="product-form">
-  <button class="modal-close" type="button" data-close="product-dialog" aria-label="Close">×</button><div class="eyebrow">MENU BUILDER</div><h2 id="product-dialog-title">Add product</h2>
-  <input type="hidden" id="product-id">
-  <label class="amount-label">Product name<input class="form-input" id="product-name" required maxlength="120"></label>
-  <label class="amount-label">Category<input class="form-input" id="product-category" required maxlength="80" placeholder="Coffee, Tea, Treats"></label>
-  <label class="amount-label">Description<textarea class="form-input" id="product-description" rows="2" maxlength="600"></textarea></label>
-  <div class="form-row"><label class="amount-label">Price (PHP)<input class="form-input" id="product-price" type="number" min="0.01" step="0.01" required></label><label class="amount-label">Stock (optional)<input class="form-input" id="product-stock" type="number" min="0" step="1" placeholder="Unlimited"></label></div>
-  <label class="file-label">Product photo<input id="product-image" type="file" accept="image/jpeg,image/png"></label>
-  <label class="availability-label"><input id="product-available" type="checkbox" checked> Available for ordering</label>
-  <button class="finish-button" type="submit">Save product <span>→</span></button>
-</form></dialog>
-
-<dialog id="profile-dialog" class="payment-dialog form-dialog"><form id="profile-form">
-  <button class="modal-close" type="button" data-close="profile-dialog" aria-label="Close">×</button><div class="eyebrow">OWNER ACCOUNT</div><h2>Owner profile</h2>
-  <label class="amount-label">Owner name<input class="form-input" id="profile-name" required maxlength="120"></label>
-  <label class="amount-label">Tagline<input class="form-input" id="profile-tagline" required maxlength="180"></label>
-  <label class="file-label">Update owner photo<input id="profile-photo" type="file" accept="image/jpeg,image/png"></label>
-  <button class="finish-button" type="submit">Save profile <span>→</span></button>
-</form></dialog>
+<dialog class="payment-dialog form-dialog" id="order-dialog"><form method="dialog"><button class="modal-close" value="cancel" aria-label="Close">×</button><span class="eyebrow">ORDER DETAILS</span><h2 id="order-dialog-title">Order</h2><div id="order-detail-body"></div><div class="order-status-actions" id="order-status-actions"></div><button class="cancel-button" value="cancel">Close</button></form></dialog>
+<dialog class="payment-dialog form-dialog" id="product-dialog"><form id="product-form"><button class="modal-close" type="button" data-close="product-dialog">×</button><span class="eyebrow">PRODUCT CATALOG</span><h2 id="product-dialog-title">Add product</h2><input type="hidden" id="product-id"><label>Product name<input class="form-input" id="product-name" required maxlength="120"></label><label>Category<input class="form-input" id="product-category" required maxlength="80"></label><label>Description<textarea class="form-input" id="product-description" rows="2" maxlength="600"></textarea></label><div class="form-row"><label>Price (PHP)<input class="form-input" id="product-price" type="number" min="0.01" step="0.01" required></label><label>Stock<input class="form-input" id="product-stock" type="number" min="0" step="1" placeholder="Unlimited"></label></div><label>Available sizes, comma separated<input class="form-input" id="product-sizes" placeholder="Regular, Large"></label><label>Product photo<input class="form-input" id="product-image" type="file" accept="image/jpeg,image/png"></label><label class="availability-label"><input id="product-available" type="checkbox" checked> Available for customer orders</label><button class="primary-small" type="submit">Save product</button></form></dialog>
+<dialog class="payment-dialog form-dialog" id="supply-dialog"><form id="supply-form"><button class="modal-close" type="button" data-close="supply-dialog">×</button><span class="eyebrow">SUPPLY TRACKER</span><h2 id="supply-dialog-title">Add supply</h2><input type="hidden" id="supply-id"><label>Supply name<input class="form-input" id="supply-name" required maxlength="120"></label><label>Unit<input class="form-input" id="supply-unit" required maxlength="40" placeholder="bags, kg, bottles"></label><div class="form-row"><label>Quantity<input class="form-input" id="supply-quantity" type="number" min="0" required></label><label>Reorder at<input class="form-input" id="supply-reorder" type="number" min="0" required></label></div><button class="primary-small" type="submit">Save supply</button></form></dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="app.js"></script>
-</body>
-</html>
+</body></html>
