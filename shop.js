@@ -169,25 +169,5 @@ async function showOrderConfirmation(orderNumber) {
   $("#success-dialog").showModal();
   state.cart.clear(); $("#customer-name").value = ""; $("#customer-phone").value = ""; $("#customer-instructions").value = ""; renderCart();
 }
-async function handlePaymentReturn() {
-  const params = new URLSearchParams(location.search);
-  const action = params.get("payment"); const orderNumber = params.get("order");
-  if (!action || !orderNumber) return;
-  history.replaceState({}, "", location.pathname);
-  if (action === "cancel") {
-    const csrf = await fetch("/api/csrf", { credentials:"same-origin" }).then(r => r.json()).catch(() => null);
-    if (csrf) await fetch("/api/public/orders/" + encodeURIComponent(orderNumber) + "/cancel", { method:"POST", credentials:"same-origin", headers:{"X-XSRF-TOKEN":csrf.token} });
-    toast("Checkout canceled. The unpaid order was retained for records."); return;
-  }
-  for (let attempt=0; attempt<20; attempt++) {
-    try {
-      const order = await fetch("/api/public/orders/" + encodeURIComponent(orderNumber), { credentials:"same-origin" }).then(r => r.ok ? r.json() : Promise.reject());
-      if (["PAID", "PENDING_PAYMENT", "FAILED"].includes(order.paymentStatus)) { await showOrderConfirmation(orderNumber); return; }
-    } catch {}
-    await new Promise(resolve => setTimeout(resolve, 1500));
-  }
-  await showOrderConfirmation(orderNumber).catch(() => toast("We could not load the order status. Keep your order number: " + orderNumber));
-}
 fetch("/api/public/business").then(r=>r.ok?r.json():null).then(business=>{if(business){$("#business-location").textContent=business.location;}}).catch(()=>{});
-handlePaymentReturn();
 

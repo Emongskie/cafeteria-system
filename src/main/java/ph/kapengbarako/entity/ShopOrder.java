@@ -59,8 +59,8 @@ public class ShopOrder {
     public void markPaid() { paymentStatus = "PAID"; if ("PENDING_PAYMENT".equals(status)) status = "PENDING"; }
     public void markPaymentFailed() { paymentStatus = "FAILED"; }
     public void markRefunded() { paymentStatus = "REFUNDED"; }
-    public void updateStatus(String status, String reason) { this.status = status; this.voidReason = reason; if ("CANCELLED".equals(status) && ("PENDING".equals(paymentStatus) || "PENDING_PAYMENT".equals(paymentStatus))) paymentStatus = "CANCELLED"; }
-    public void cancelPending() { if ("PENDING_PAYMENT".equals(status)) { status = "CANCELLED"; paymentStatus = "CANCELLED"; voidReason = "Customer cancelled before payment was confirmed"; } }
+    public void updateStatus(String status, String reason) { this.status = status; this.voidReason = reason; }
+    public void cancelPending() { if ("PENDING_PAYMENT".equals(status)) { status = "CANCELLED"; voidReason = "Customer cancelled before payment was confirmed"; } }
     public Long getId() { return id; }
     public String getOrderNumber() { return orderNumber; }
     public String getCustomerName() { return customerName; }

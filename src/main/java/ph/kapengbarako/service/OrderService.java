@@ -113,7 +113,6 @@ public class OrderService {
         ShopOrder order = orders.findByOrderNumber(orderNumber).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
         if (!"PENDING_PAYMENT".equals(order.getStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT, "Only unpaid orders can be cancelled; completed transactions are retained for receipts and reports");
         order.cancelPending();
-        payments.findByOrder_OrderNumber(orderNumber).ifPresent(payment -> payment.cancelPending(Instant.now(clock)));
         activity.save(new ActivityLog("Cancelled unpaid order: " + orderNumber, Instant.now(clock)));
     }
 
@@ -139,7 +138,6 @@ public class OrderService {
         };
         if (!allowed) throw new ResponseStatusException(HttpStatus.CONFLICT, "Move the order through the next step in its workflow");
         order.updateStatus(next, "CANCELLED".equals(next) ? reason.trim() : null);
-        if ("CANCELLED".equals(next) && ("PENDING".equals(order.getPaymentStatus()) || "PENDING_PAYMENT".equals(order.getPaymentStatus()))) payments.findByOrder_OrderNumber(orderNumber).ifPresent(p -> p.cancelPending(Instant.now(clock)));
         activity.save(new ActivityLog(("CANCELLED".equals(next) ? "Cancelled order: " : "Order " + next.toLowerCase(Locale.ROOT) + ": ") + orderNumber, Instant.now(clock)));
         return dto(order, payments.findByOrder_OrderNumber(orderNumber).orElse(null));
     }
