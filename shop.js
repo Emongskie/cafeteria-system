@@ -9,7 +9,11 @@ const photoByCategory = category => {
   if (value.includes("cold") || value.includes("ice")) return "https://images.unsplash.com/photo-1517701604599-bb29b565090c?auto=format&fit=crop&w=900&q=82";
   return "https://images.unsplash.com/photo-1461023058943-07fcbe16d735?auto=format&fit=crop&w=900&q=82";
 };
-function photoFor(product) { return product.imageUrl || photoByCategory(product.category); }
+function photoFor(product) {
+  const image = product.imageUrl || "";
+  if (/^\/api\/media\/\d+$/.test(image)) return image.replace("/api/media/", "/api/public/media/");
+  return image || photoByCategory(product.category);
+}
 function sizePrice(product, size) { return Number(product.sizePrices?.[size] ?? product.price); }
 function toast(message) {
   const el = $("#shop-toast"); el.textContent = message; el.classList.add("show");

@@ -7,4 +7,5 @@ import ph.kapengbarako.entity.Product;
 public interface ProductRepository extends JpaRepository<Product, Long> {
     List<Product> findByAvailableTrueOrderByCategoryAscNameAsc();
     List<Product> findAllByOrderByCategoryAscNameAsc();
+    boolean existsByImageUrlAndAvailableTrue(String imageUrl);
 }
