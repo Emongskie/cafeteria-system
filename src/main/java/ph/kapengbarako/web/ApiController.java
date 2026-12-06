@@ -35,6 +35,9 @@ import ph.kapengbarako.service.ProductService;
 import ph.kapengbarako.service.ProfileService;
 import ph.kapengbarako.service.ReceiptService;
 import ph.kapengbarako.service.SupplyService;
+import ph.kapengbarako.service.ShopSettingsService;
+import ph.kapengbarako.dto.ApiDtos.SettingsDto;
+import ph.kapengbarako.dto.ApiDtos.SettingsInput;
 
 @RestController
 @RequestMapping("/api")
@@ -46,10 +49,12 @@ public class ApiController {
     private final ReceiptService receipts;
     private final FileStorageService files;
     private final SupplyService supplies;
+    private final ShopSettingsService shopSettings;
     public ApiController(ProductService products, OrderService orders, ProfileService profiles,
-                         DashboardService dashboard, ReceiptService receipts, FileStorageService files, SupplyService supplies) {
+                         DashboardService dashboard, ReceiptService receipts, FileStorageService files, SupplyService supplies,
+                         ShopSettingsService shopSettings) {
         this.products = products; this.orders = orders; this.profiles = profiles; this.dashboard = dashboard;
-        this.receipts = receipts; this.files = files; this.supplies = supplies;
+        this.receipts = receipts; this.files = files; this.supplies = supplies; this.shopSettings=shopSettings;
     }
 
     @GetMapping("/products") public List<ProductDto> productList(@RequestParam(defaultValue="false") boolean includeUnavailable) { return products.list(includeUnavailable); }
@@ -65,6 +70,8 @@ public class ApiController {
     @PutMapping("/profile") public OwnerDto editProfile(@Valid @RequestBody ProfileInput input) { return profiles.update(input); }
     @PostMapping(value="/profile/photo", consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
     public OwnerDto profilePhoto(@RequestPart("file") MultipartFile file) { return profiles.updatePhoto(files.storeImage(file)); }
+    @GetMapping("/settings") public SettingsDto settings() { return shopSettings.get(); }
+    @PutMapping("/settings") public SettingsDto updateSettings(@Valid @RequestBody SettingsInput input) { return shopSettings.update(input); }
 
     @GetMapping("/dashboard") public DashboardDto dashboard() { return dashboard.summary(); }
     @GetMapping("/sales-report") public ph.kapengbarako.dto.ApiDtos.SalesReportDto salesReport(@RequestParam LocalDate from, @RequestParam LocalDate to) { return dashboard.report(from, to); }
@@ -77,7 +84,7 @@ public class ApiController {
     @PostMapping("/public/orders/{orderNumber}/cancel") public ResponseEntity<Void> customerCancelOrder(@PathVariable String orderNumber) { orders.cancel(orderNumber); return ResponseEntity.noContent().build(); }
     @PutMapping("/orders/{orderNumber}/status") public OrderDto updateOrderStatus(@PathVariable String orderNumber, @Valid @RequestBody OrderStatusInput input) { return orders.updateStatus(orderNumber, input.status(), input.reason()); }
     @PostMapping("/orders/{orderNumber}/payment/confirm") public OrderDto confirmCashPayment(@PathVariable String orderNumber) { return orders.confirmCashPayment(orderNumber); }
-    @DeleteMapping("/orders/{orderNumber}") public ResponseEntity<Void> cancelOrder(@PathVariable String orderNumber) { orders.cancel(orderNumber); return ResponseEntity.noContent().build(); }
+    @DeleteMapping("/orders/{orderNumber}") public ResponseEntity<Void> deleteOrder(@PathVariable String orderNumber) { orders.deleteOrder(orderNumber); return ResponseEntity.noContent().build(); }
     @GetMapping("/payments") public List<PaymentDto> paymentList() { return orders.paymentList(); }
     @GetMapping("/supplies") public List<ph.kapengbarako.dto.ApiDtos.SupplyDto> supplyList() { return supplies.list(); }
     @PostMapping("/supplies") public ph.kapengbarako.dto.ApiDtos.SupplyDto addSupply(@Valid @RequestBody SupplyInput input) { return supplies.create(input); }

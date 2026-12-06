@@ -43,6 +43,7 @@ function renderCart() {
   const count = rows.reduce((n, row) => n + row.quantity, 0);
   const total = rows.reduce((sum, row) => sum + row.unitPrice * row.quantity, 0);
   $("#cart-count").textContent = count; $("#bag-count").textContent = count; $("#bag-total").textContent = money(total);
+  const badge = $("#cart-count"); badge.classList.remove("bump"); requestAnimationFrame(() => badge.classList.add("bump"));
   $("#checkout-submit").disabled = rows.length === 0;
   $("#bag-items").innerHTML = rows.length ? rows.map(({ product, quantity, size, key }) =>
     '<div class="bag-row"><img src="' + escapeHtml(photoFor(product)) + '" alt=""><span><b>' + escapeHtml(product.name) + '</b><small>' + escapeHtml(size) + ' · ' + money(rowUnitPrice(product, size)) + ' each</small><span class="bag-qty"><button type="button" data-step="-1" data-key="' + escapeHtml(key) + '" aria-label="Remove one">−</button><span>' + quantity + '</span><button type="button" data-step="1" data-key="' + escapeHtml(key) + '" aria-label="Add one">+</button></span></span><b class="bag-price">' + money(rowUnitPrice(product, size) * quantity) + '</b></div>'
@@ -186,4 +187,4 @@ async function showOrderConfirmation(orderNumber) {
   $("#success-dialog").showModal();
   state.cart.clear(); $("#customer-name").value = ""; $("#customer-phone").value = ""; $("#customer-instructions").value = ""; renderCart();
 }
-fetch("/api/public/business").then(r=>r.ok?r.json():null).then(business=>{if(business){$("#business-location").textContent=business.location;}}).catch(()=>{});
+fetch("/api/public/business").then(r=>r.ok?r.json():null).then(business=>{if(business){$("#business-name").textContent=business.name;$("#business-owner").textContent=business.ownerName;$("#business-location").textContent=business.location;$("#business-days").textContent=business.businessDays;$("#business-hours").textContent=business.businessHours;$("#business-telephone b").textContent=business.telephone;$("#business-mobile b").textContent=business.mobile;$("#business-telephone").href="tel:"+business.telephone.replace(/[^\d+]/g,"");$("#business-mobile").href="tel:"+business.mobile.replace(/[^\d+]/g,"");}}).catch(()=>{});

@@ -26,9 +26,11 @@ import org.springframework.web.server.ResponseStatusException;
 import ph.kapengbarako.dto.ApiDtos.CreateOrderRequest;
 import ph.kapengbarako.dto.ApiDtos.OrderLineInput;
 import ph.kapengbarako.entity.PaymentRecord;
+import ph.kapengbarako.entity.CustomerProfile;
 import ph.kapengbarako.entity.Product;
 import ph.kapengbarako.entity.ShopOrder;
 import ph.kapengbarako.repository.ActivityLogRepository;
+import ph.kapengbarako.repository.CustomerRepository;
 import ph.kapengbarako.repository.OrderRepository;
 import ph.kapengbarako.repository.PaymentRepository;
 import ph.kapengbarako.repository.ProductRepository;
@@ -39,12 +41,13 @@ class OrderServiceTest {
     @Mock ProductRepository products;
     @Mock PaymentRepository payments;
     @Mock ActivityLogRepository activity;
+    @Mock CustomerRepository customers;
     private OrderService service;
     private Product product;
 
     @BeforeEach void setUp() {
         service = new OrderService(orders, products, payments, activity, new SimulatedPaymentService(0),
-            Clock.fixed(Instant.parse("2026-12-05T04:00:00Z"), ZoneId.of("Asia/Manila")));
+            Clock.fixed(Instant.parse("2026-12-05T04:00:00Z"), ZoneId.of("Asia/Manila")), customers);
         product = new Product("Kapeng Barako", "Coffee", "Antipolo coffee", new BigDecimal("75.50"), null, true, 10);
     }
 
@@ -102,7 +105,7 @@ class OrderServiceTest {
 
     @Test void savesFailedOnlineOutcomeChosenOnServer() {
         var failing = new OrderService(orders, products, payments, activity, new SimulatedPaymentService(1),
-            Clock.fixed(Instant.parse("2026-12-05T04:00:00Z"), ZoneId.of("Asia/Manila")));
+            Clock.fixed(Instant.parse("2026-12-05T04:00:00Z"), ZoneId.of("Asia/Manila")), customers);
         stubPersistence();
 
         var result = failing.create(request("MAYA"));
@@ -150,8 +153,11 @@ class OrderServiceTest {
         ShopOrder savedOrder = orderCaptor.getValue();
         savedOrder.setCustomerDetails("+63 917-123-4567", savedOrder.getInstructions());
         PaymentRecord savedPayment = paymentCaptor.getValue();
+        CustomerProfile savedCustomer = new CustomerProfile("09171234567", "Test Customer", "+63 917-123-4567");
         when(orders.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(savedOrder));
         when(payments.findByOrder_OrderNumber(created.orderNumber())).thenReturn(Optional.of(savedPayment));
+        when(customers.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(savedCustomer));
+        when(customers.findById("09171234567")).thenReturn(Optional.of(savedCustomer));
 
         var customers = service.customers();
         assertEquals(1, customers.size());
@@ -193,5 +199,32 @@ class OrderServiceTest {
         assertEquals("COMPLETED", savedOrder.getStatus());
         assertEquals(409, org.junit.jupiter.api.Assertions.assertThrows(ResponseStatusException.class,
             () -> service.updateStatus(created.orderNumber(), "COMPLETED", null)).getStatusCode().value());
+    }
+
+    @Test void deletingAnOrderAlsoDeletesItsPaymentRecord() {
+        ShopOrder savedOrder = new ShopOrder("KB-DELETE-1", "Test Customer", "COMPLETED", "GCASH", "PAID",
+            new BigDecimal("10.00"), null, BigDecimal.ZERO, Instant.parse("2026-12-05T04:00:00Z"));
+        PaymentRecord savedPayment = new PaymentRecord(savedOrder, "GCASH", "PAID", new BigDecimal("10.00"), savedOrder.getCreatedAt());
+        when(orders.findByOrderNumber("KB-DELETE-1")).thenReturn(Optional.of(savedOrder));
+        when(payments.findByOrder_OrderNumber("KB-DELETE-1")).thenReturn(Optional.of(savedPayment));
+
+        service.deleteOrder("KB-DELETE-1");
+
+        verify(payments).delete(savedPayment);
+        verify(orders).delete(savedOrder);
+    }
+
+    @Test void keepsSavedCustomerProfilesAfterTheirOrdersAreDeleted() {
+        CustomerProfile profile = new CustomerProfile("09171234567", "Returning Customer", "0917 123 4567");
+        when(customers.findAll()).thenReturn(List.of(profile));
+        when(customers.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(profile));
+        when(orders.findAllByOrderByCreatedAtDesc()).thenReturn(List.of());
+
+        var directory = service.customers();
+
+        assertEquals(1, directory.size());
+        assertEquals("Returning Customer", directory.getFirst().name());
+        assertEquals(0, directory.getFirst().orderCount());
+        assertTrue(directory.getFirst().orderNumbers().isEmpty());
     }
 }

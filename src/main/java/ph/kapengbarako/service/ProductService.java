@@ -37,6 +37,7 @@ public class ProductService {
         validateStock(input.stockQuantity());
         validateSizes(input.category(), input.sizePrices());
         Product product = products.save(new Product(input.name().trim(), input.category().trim(), input.description(), input.price(), input.imageUrl(), input.available(), input.stockQuantity()));
+        product.setReorderLevel(input.reorderLevel() == null ? 5 : input.reorderLevel());
         product.setSizes(configuredSizes(input.category()));
         product.setSizePrices(isSizedDrink(input.category()) ? input.sizePrices() : Map.of());
         activity.save(new ActivityLog("Added product: " + product.getName(), Instant.now(clock)));
@@ -49,6 +50,7 @@ public class ProductService {
         validateSizes(input.category(), input.sizePrices());
         Product product = getEntity(id);
         product.update(input.name().trim(), input.category().trim(), input.description(), input.price(), input.imageUrl(), input.available(), input.stockQuantity());
+        if (input.reorderLevel() != null) product.setReorderLevel(input.reorderLevel());
         product.setSizes(configuredSizes(input.category()));
         product.setSizePrices(isSizedDrink(input.category()) ? input.sizePrices() : Map.of());
         activity.save(new ActivityLog("Updated product: " + product.getName(), Instant.now(clock)));
@@ -87,6 +89,6 @@ public class ProductService {
     private boolean isSizedDrink(String category) { return category != null && (category.equalsIgnoreCase("Coffee") || category.equalsIgnoreCase("Tea")); }
     public static ProductDto dto(Product p) {
         Map<String, BigDecimal> prices = p.getSizePrices().entrySet().stream().filter(entry -> p.getSizes().contains(entry.getKey())).collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (first, second) -> first, java.util.LinkedHashMap::new));
-        return new ProductDto(p.getId(), p.getName(), p.getCategory(), p.getDescription(), p.getPrice(), p.getImageUrl(), p.isAvailable(), p.getStockQuantity(), p.getSizes(), prices, p.getUpdatedAt());
+        return new ProductDto(p.getId(), p.getName(), p.getCategory(), p.getDescription(), p.getPrice(), p.getImageUrl(), p.isAvailable(), p.getStockQuantity(), p.getSizes(), prices, p.getUpdatedAt(), p.getReorderLevel());
     }
 }

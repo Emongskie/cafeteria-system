@@ -11,11 +11,13 @@ import ph.kapengbarako.entity.OwnerProfile;
 import ph.kapengbarako.entity.Product;
 import ph.kapengbarako.repository.OwnerProfileRepository;
 import ph.kapengbarako.repository.ProductRepository;
+import ph.kapengbarako.entity.ShopSettings;
+import ph.kapengbarako.repository.ShopSettingsRepository;
 
 @Configuration
 public class SeedData {
     @Bean
-    ApplicationRunner seedInitialData(ProductRepository products, OwnerProfileRepository profiles, Clock clock) {
+    ApplicationRunner seedInitialData(ProductRepository products, OwnerProfileRepository profiles, ShopSettingsRepository settings, Clock clock) {
         return args -> {
             if (products.count() == 0) {
                 List<Product> starter = List.of(
@@ -32,7 +34,12 @@ public class SeedData {
                 products.saveAll(starter);
             }
             if (!profiles.existsById(1L)) {
-                profiles.save(new OwnerProfile("Owner", "Para sa puso mong ginago.", "/icon.svg"));
+                profiles.save(new OwnerProfile("Mark Justine C. Heguellina", "Para sa puso mong ginago.", "/icon.svg"));
+            }
+            if (!settings.existsById(1L)) {
+                String location = profiles.findById(1L).map(OwnerProfile::getLocation).orElse("Antipolo City, Rizal, Philippines");
+                settings.save(new ShopSettings("Kapeng Barako", location, "(02) 8123 4567",
+                    "09459608326", "Monday – Saturday", "8:00 AM – 8:00 PM"));
             }
         };
     }

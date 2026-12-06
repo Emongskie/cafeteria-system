@@ -7,6 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 import ph.kapengbarako.dto.ApiDtos.OwnerDto;
 import ph.kapengbarako.dto.ApiDtos.BusinessDto;
 import ph.kapengbarako.dto.ApiDtos.ProfileInput;
+import ph.kapengbarako.dto.ApiDtos.SettingsDto;
 import ph.kapengbarako.entity.ActivityLog;
 import ph.kapengbarako.entity.OwnerProfile;
 import ph.kapengbarako.repository.ActivityLogRepository;
@@ -17,13 +18,19 @@ public class ProfileService {
     private final OwnerProfileRepository profiles;
     private final ActivityLogRepository activities;
     private final Clock clock;
-    public ProfileService(OwnerProfileRepository profiles, ActivityLogRepository activities, Clock clock) {
-        this.profiles = profiles; this.activities = activities; this.clock = clock;
+    private final ShopSettingsService shopSettings;
+    public ProfileService(OwnerProfileRepository profiles, ActivityLogRepository activities, Clock clock, ShopSettingsService shopSettings) {
+        this.profiles = profiles; this.activities = activities; this.clock = clock; this.shopSettings=shopSettings;
     }
     @Transactional(readOnly = true)
     public OwnerDto get() { return dto(profiles.findById(1L).orElse(new OwnerProfile("Owner", "Para sa puso mong ginago.", "/icon.svg"))); }
-    @Transactional(readOnly = true)
-    public BusinessDto business() { var owner = get(); return new BusinessDto("Kapeng Barako", owner.tagline(), owner.location()); }
+    public BusinessDto business() {
+        var owner = get(); SettingsDto settings = shopSettings.get();
+        String ownerName = owner.name() == null || owner.name().isBlank() || "Owner".equalsIgnoreCase(owner.name())
+            ? "Mark Justine C. Heguellina" : owner.name();
+        return new BusinessDto(settings.shopName(), owner.tagline(), ownerName, settings.location(), settings.telephone(),
+            settings.mobile(), settings.businessDays(), settings.businessHours());
+    }
     @Transactional
     public OwnerDto update(ProfileInput input) {
         OwnerProfile profile = profiles.findById(1L).orElseGet(() -> profiles.save(new OwnerProfile(input.name(), input.tagline(), "/icon.svg")));

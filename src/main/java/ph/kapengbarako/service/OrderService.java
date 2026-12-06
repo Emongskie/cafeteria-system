@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.LinkedHashMap;
@@ -18,11 +19,13 @@ import ph.kapengbarako.dto.ApiDtos.OrderDto;
 import ph.kapengbarako.dto.ApiDtos.OrderItemDto;
 import ph.kapengbarako.dto.ApiDtos.PaymentDto;
 import ph.kapengbarako.entity.ActivityLog;
+import ph.kapengbarako.entity.CustomerProfile;
 import ph.kapengbarako.entity.OrderItem;
 import ph.kapengbarako.entity.PaymentRecord;
 import ph.kapengbarako.entity.Product;
 import ph.kapengbarako.entity.ShopOrder;
 import ph.kapengbarako.repository.ActivityLogRepository;
+import ph.kapengbarako.repository.CustomerRepository;
 import ph.kapengbarako.repository.OrderRepository;
 import ph.kapengbarako.repository.PaymentRepository;
 import ph.kapengbarako.repository.ProductRepository;
@@ -35,11 +38,13 @@ public class OrderService {
     private final ActivityLogRepository activity;
     private final SimulatedPaymentService simulatedPayments;
     private final Clock clock;
+    private final CustomerRepository customers;
 
     public OrderService(OrderRepository orders, ProductRepository products, PaymentRepository payments,
-                        ActivityLogRepository activity, SimulatedPaymentService simulatedPayments, Clock clock) {
+                        ActivityLogRepository activity, SimulatedPaymentService simulatedPayments, Clock clock,
+                        CustomerRepository customers) {
         this.orders = orders; this.products = products; this.payments = payments; this.activity = activity;
-        this.simulatedPayments = simulatedPayments; this.clock = clock;
+        this.simulatedPayments = simulatedPayments; this.clock = clock; this.customers = customers;
     }
 
     @Transactional
@@ -77,6 +82,7 @@ public class OrderService {
         ShopOrder order = new ShopOrder(orderNumber, cleanName(request.customerName()), "PENDING_PAYMENT",
             method, initialPaymentStatus, total, null, BigDecimal.ZERO.setScale(2), now);
         order.setCustomerDetails(request.contactNumber().trim(), cleanName(request.instructions()));
+        saveCustomerIfNew(order.getCustomerName(), order.getContactNumber());
         lineItems.forEach(order::addItem);
         orders.saveAndFlush(order);
         PaymentRecord payment = new PaymentRecord(order, method, "CASH".equals(method) ? "PENDING_PAYMENT" : "PENDING", total, now);
@@ -102,7 +108,7 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public List<OrderDto> list() {
-        return orders.findTop20ByOrderByCreatedAtDesc().stream().map(order -> dto(order, payments.findByOrder_OrderNumber(order.getOrderNumber()).orElse(null))).toList();
+        return all();
     }
 
     @Transactional(readOnly = true)
@@ -216,31 +222,69 @@ public class OrderService {
         return orders.findAllByOrderByCreatedAtDesc().stream().map(order -> dto(order, payments.findByOrder_OrderNumber(order.getOrderNumber()).orElse(null))).toList();
     }
 
-    @Transactional(readOnly = true)
-    public List<ph.kapengbarako.dto.ApiDtos.CustomerDto> customers() {
-        var grouped = new LinkedHashMap<String, List<ShopOrder>>();
-        for (ShopOrder order : orders.findAllByOrderByCreatedAtDesc()) {
-            String customerId = customerKey(order.getContactNumber());
-            if (!customerId.isBlank()) grouped.computeIfAbsent(customerId, key -> new ArrayList<>()).add(order);
-        }
-        return grouped.entrySet().stream().map(entry -> customerSummary(entry.getKey(), entry.getValue())).toList();
+    @Transactional
+    public void deleteOrder(String orderNumber) {
+        ShopOrder order = orders.findByOrderNumber(orderNumber).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        payments.findByOrder_OrderNumber(orderNumber).ifPresent(payments::delete);
+        orders.delete(order);
+        activity.save(new ActivityLog("Deleted order and its associated receipt/payment record: " + orderNumber, Instant.now(clock)));
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
+    public List<ph.kapengbarako.dto.ApiDtos.CustomerDto> customers() {
+        List<ShopOrder> allOrders = orders.findAllByOrderByCreatedAtDesc();
+        backfillCustomers(allOrders);
+        Map<String, List<ShopOrder>> grouped = groupCustomers(allOrders);
+        return customers.findAllByOrderByCreatedAtDesc().stream()
+            .map(profile -> customerSummary(profile, grouped.getOrDefault(profile.getCustomerKey(), List.of())))
+            .toList();
+    }
+
+    @Transactional
     public ph.kapengbarako.dto.ApiDtos.CustomerDetailsDto customerDetails(String customerId) {
         String key = customerKey(customerId);
         List<ShopOrder> rows = orders.findAllByOrderByCreatedAtDesc().stream()
             .filter(order -> key.equals(customerKey(order.getContactNumber()))).toList();
-        if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Customer not found");
+        backfillCustomers(rows);
+        CustomerProfile profile = customers.findById(key).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Customer not found"));
         var details = rows.stream().map(order -> dto(order, payments.findByOrder_OrderNumber(order.getOrderNumber()).orElse(null))).toList();
-        return new ph.kapengbarako.dto.ApiDtos.CustomerDetailsDto(customerSummary(key, rows), details);
+        return new ph.kapengbarako.dto.ApiDtos.CustomerDetailsDto(customerSummary(profile, rows), details);
     }
 
-    private ph.kapengbarako.dto.ApiDtos.CustomerDto customerSummary(String key, List<ShopOrder> rows) {
+    private Map<String, List<ShopOrder>> groupCustomers(List<ShopOrder> rows) {
+        Map<String, List<ShopOrder>> grouped = new LinkedHashMap<>();
+        for (ShopOrder order : rows) {
+            String key = customerKey(order.getContactNumber());
+            if (!key.isBlank()) grouped.computeIfAbsent(key, ignored -> new ArrayList<>()).add(order);
+        }
+        return grouped;
+    }
+
+    private void backfillCustomers(List<ShopOrder> rows) {
+        var known = new java.util.HashSet<>(customers.findAll().stream().map(CustomerProfile::getCustomerKey).toList());
+        rows.stream().sorted(Comparator.comparing(ShopOrder::getCreatedAt)).forEach(order -> {
+            String key = customerKey(order.getContactNumber());
+            if (!key.isBlank() && known.add(key)) customers.save(new CustomerProfile(key,
+                order.getCustomerName() == null || order.getCustomerName().isBlank() ? "Customer" : order.getCustomerName().trim(),
+                order.getContactNumber().trim()));
+        });
+    }
+
+    private void saveCustomerIfNew(String name, String contactNumber) {
+        String key = customerKey(contactNumber);
+        if (key.isBlank() || customers.existsById(key)) return;
+        customers.save(new CustomerProfile(key, name == null || name.isBlank() ? "Customer" : name.trim(), contactNumber.trim()));
+    }
+
+    private ph.kapengbarako.dto.ApiDtos.CustomerDto customerSummary(CustomerProfile profile, List<ShopOrder> rows) {
         BigDecimal spent = rows.stream().filter(order -> "PAID".equals(order.getPaymentStatus()))
             .map(ShopOrder::getTotal).reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
-        return new ph.kapengbarako.dto.ApiDtos.CustomerDto(key, rows.get(0).getCustomerName(), rows.get(0).getContactNumber(),
-            rows.size(), spent, rows.get(rows.size() - 1).getCreatedAt(), rows.get(0).getCreatedAt());
+        List<String> orderNumbers = rows.stream().map(ShopOrder::getOrderNumber).toList();
+        Instant first = rows.isEmpty() ? null : rows.get(rows.size() - 1).getCreatedAt();
+        Instant last = rows.isEmpty() ? null : rows.get(0).getCreatedAt();
+        String latest = orderNumbers.isEmpty() ? null : orderNumbers.get(0);
+        return new ph.kapengbarako.dto.ApiDtos.CustomerDto(profile.getCustomerKey(), profile.getName(), profile.getContactNumber(),
+            rows.size(), spent, first, last, latest, orderNumbers);
     }
 
     public static String customerKey(String contactNumber) {

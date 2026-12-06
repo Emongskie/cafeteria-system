@@ -40,6 +40,13 @@ class ProductServiceTest {
         assertEquals(new BigDecimal("109.00"), result.sizePrices().get("Medium"));
     }
 
+    @Test void savesConfiguredReorderLevel() {
+        when(products.save(any())).thenAnswer(call -> call.getArgument(0));
+        var result = service.create(new ProductInput("Low Stock Latte", "Coffee", "", new BigDecimal("100.00"),
+            null, true, 3, java.util.List.of("Small","Medium","Large"), java.util.Map.of(), 3));
+        assertEquals(3, result.reorderLevel());
+    }
+
     @Test void updatesPriceAndAvailability() {
         Product product = new Product("Iced Barako", "Coffee", "Old", new BigDecimal("90.00"), null, true, 4);
         when(products.findById(1L)).thenReturn(Optional.of(product));

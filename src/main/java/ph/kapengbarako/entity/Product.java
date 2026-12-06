@@ -36,6 +36,8 @@ public class Product {
     @Column(nullable = false)
     private boolean available = true;
     private Integer stockQuantity;
+    @Column(name = "reorder_level", nullable = false, columnDefinition = "integer default 5")
+    private int reorderLevel = 5;
     @Column(nullable = false)
     private Instant createdAt;
     @Column(nullable = false)
@@ -58,6 +60,7 @@ public class Product {
     public String getImageUrl() { return imageUrl; }
     public boolean isAvailable() { return available; }
     public Integer getStockQuantity() { return stockQuantity; }
+    public int getReorderLevel() { return reorderLevel; }
     public java.util.List<String> getSizes() {
         var configured = java.util.Arrays.stream((sizeOptions == null ? "Regular" : sizeOptions).split(",")).map(String::trim).filter(s -> !s.isBlank()).toList();
         if (isSizedDrink()) return java.util.List.of("Small", "Medium", "Large");
@@ -84,6 +87,7 @@ public class Product {
         this.price = price; this.imageUrl = imageUrl; this.available = available; this.stockQuantity = stockQuantity;
     }
     public void setImageUrl(String imageUrl) { this.imageUrl = imageUrl; }
+    public void setReorderLevel(int reorderLevel) { this.reorderLevel = Math.max(0, reorderLevel); }
     public void setSizes(java.util.List<String> sizes) { this.sizeOptions = sizes == null || sizes.isEmpty() ? "Regular" : sizes.stream().map(String::trim).filter(s -> !s.isBlank()).distinct().collect(java.util.stream.Collectors.joining(",")); }
     public void setSizePrices(Map<String, BigDecimal> prices) {
         this.sizePrices = prices == null ? "" : prices.entrySet().stream().filter(entry -> entry.getKey() != null && entry.getValue() != null)
