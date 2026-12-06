@@ -33,13 +33,13 @@ public class OrderService {
     private final ProductRepository products;
     private final PaymentRepository payments;
     private final ActivityLogRepository activity;
-    private final PayMongoService payMongo;
+    private final SimulatedPaymentService simulatedPayments;
     private final Clock clock;
 
     public OrderService(OrderRepository orders, ProductRepository products, PaymentRepository payments,
-                        ActivityLogRepository activity, PayMongoService payMongo, Clock clock) {
+                        ActivityLogRepository activity, SimulatedPaymentService simulatedPayments, Clock clock) {
         this.orders = orders; this.products = products; this.payments = payments; this.activity = activity;
-        this.payMongo = payMongo; this.clock = clock;
+        this.simulatedPayments = simulatedPayments; this.clock = clock;
     }
 
     @Transactional
@@ -49,13 +49,8 @@ public class OrderService {
 
     private OrderDto createOrder(CreateOrderRequest request) {
         String method = request.paymentMethod().trim().toUpperCase(Locale.ROOT);
-        if (!List.of("GCASH", "MAYA", "CARD").contains(method)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose GCash, Maya, debit card, or credit card");
-        }
-        if (!payMongo.configured()) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                "Online checkout is not configured. The owner must add PayMongo credentials before taking orders.");
-        }
+        if (!List.of("GCASH", "MAYA", "CARD", "CASH").contains(method))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose GCash, Maya, card, or cash");
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         List<OrderItem> lineItems = new ArrayList<>();
         Map<Long, Integer> quantities = new LinkedHashMap<>();
@@ -74,17 +69,31 @@ public class OrderService {
             lineItems.add(new OrderItem(product.getId(), product.getName(), size, product.getPrice(), quantity, lineTotal));
         }
         Instant now = Instant.now(clock);
-        String orderNumber = "KB-" + Long.toString(now.toEpochMilli(), 36).toUpperCase(Locale.ROOT) + "-" + UUID.randomUUID().toString().substring(0, 5).toUpperCase(Locale.ROOT);
+        String orderNumber = "KB-" + Long.toString(now.toEpochMilli(), 36).toUpperCase(Locale.ROOT) + "-" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase(Locale.ROOT);
+        String initialPaymentStatus = "CASH".equals(method) ? "PENDING_PAYMENT" : "PENDING";
         ShopOrder order = new ShopOrder(orderNumber, cleanName(request.customerName()), "PENDING_PAYMENT",
-            method, "PENDING", total, null, BigDecimal.ZERO.setScale(2), now);
+            method, initialPaymentStatus, total, null, BigDecimal.ZERO.setScale(2), now);
         order.setCustomerDetails(request.contactNumber().trim(), cleanName(request.instructions()));
         lineItems.forEach(order::addItem);
         orders.saveAndFlush(order);
-        PaymentRecord payment = new PaymentRecord(order, method, "PENDING", total, now);
+        PaymentRecord payment = new PaymentRecord(order, method, "CASH".equals(method) ? "PENDING_PAYMENT" : "PENDING", total, now);
         payments.save(payment);
-        PayMongoService.Checkout checkout = payMongo.createCheckout(order, method);
-        payment.setCheckout(checkout.sessionId(), checkout.checkoutUrl(), Instant.now(clock));
-        activity.save(new ActivityLog("Customer checkout started: " + orderNumber, now));
+        if ("CASH".equals(method)) {
+            activity.save(new ActivityLog("Cash order awaiting owner confirmation: " + orderNumber, now));
+        } else {
+            payment.markSimulated(now);
+            String reference = "SIM-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase(Locale.ROOT);
+            if (simulatedPayments.succeeds()) {
+                payment.markPaid(reference, now);
+                order.markPaid();
+                reduceStock(order);
+                activity.save(new ActivityLog("Simulated payment paid for order: " + orderNumber, now));
+            } else {
+                payment.markFailed(reference, now);
+                order.markPaymentFailed();
+                activity.save(new ActivityLog("Simulated payment failed for order: " + orderNumber, now));
+            }
+        }
         return dto(order, payment);
     }
 
@@ -130,9 +139,25 @@ public class OrderService {
         };
         if (!allowed) throw new ResponseStatusException(HttpStatus.CONFLICT, "Move the order through the next step in its workflow");
         order.updateStatus(next, "CANCELLED".equals(next) ? reason.trim() : null);
-        if ("CANCELLED".equals(next) && "PENDING".equals(order.getPaymentStatus())) payments.findByOrder_OrderNumber(orderNumber).ifPresent(p -> p.cancelPending(Instant.now(clock)));
+        if ("CANCELLED".equals(next) && ("PENDING".equals(order.getPaymentStatus()) || "PENDING_PAYMENT".equals(order.getPaymentStatus()))) payments.findByOrder_OrderNumber(orderNumber).ifPresent(p -> p.cancelPending(Instant.now(clock)));
         activity.save(new ActivityLog(("CANCELLED".equals(next) ? "Cancelled order: " : "Order " + next.toLowerCase(Locale.ROOT) + ": ") + orderNumber, Instant.now(clock)));
         return dto(order, payments.findByOrder_OrderNumber(orderNumber).orElse(null));
+    }
+
+    @Transactional
+    public OrderDto confirmCashPayment(String orderNumber) {
+        ShopOrder order = orders.findByOrderNumber(orderNumber).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        if (!"CASH".equals(order.getPaymentMethod())) throw new ResponseStatusException(HttpStatus.CONFLICT, "Only cash orders can be confirmed here");
+        if (!"PENDING_PAYMENT".equals(order.getPaymentStatus()) || !"PENDING_PAYMENT".equals(order.getStatus()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This cash payment is no longer awaiting confirmation");
+        PaymentRecord payment = payments.findByOrder_OrderNumber(orderNumber).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment record not found"));
+        if (!"PENDING_PAYMENT".equals(payment.getStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT, "This cash payment is no longer pending");
+        Instant now = Instant.now(clock);
+        payment.markCashPaid(now);
+        order.markPaid();
+        reduceStock(order);
+        activity.save(new ActivityLog("Cash payment confirmed by owner: " + orderNumber, now));
+        return dto(order, payment);
     }
 
     @Transactional(readOnly = true)
@@ -174,6 +199,7 @@ public class OrderService {
     public void refundProviderPayment(String paymentId) {
         payments.findByProviderPaymentId(paymentId).ifPresent(payment -> {
             payment.markRefunded(Instant.now(clock));
+            payment.getOrder().markRefunded();
             activity.save(new ActivityLog("Payment refunded for order: " + payment.getOrder().getOrderNumber(), Instant.now(clock)));
         });
     }
@@ -199,13 +225,13 @@ public class OrderService {
         return grouped.values().stream().map(rows -> new ph.kapengbarako.dto.ApiDtos.CustomerDto(
             rows.get(0).getCustomerName(), rows.get(0).getContactNumber(), rows.size(), rows.get(0).getCreatedAt(),
             rows.stream().filter(o -> "PAID".equals(o.getPaymentStatus()) && "COMPLETED".equals(o.getStatus())
-                    && payments.findByOrder_OrderNumber(o.getOrderNumber()).map(p -> !p.isDemoPayment() && "PAID".equals(p.getStatus())).orElse(false))
+                    && payments.findByOrder_OrderNumber(o.getOrderNumber()).map(p -> !p.isSimulated() && "PAID".equals(p.getStatus())).orElse(false))
                 .map(ShopOrder::getTotal).reduce(BigDecimal.ZERO, BigDecimal::add))).toList();
     }
 
     @Transactional(readOnly = true)
     public List<PaymentDto> paymentList() {
-        return payments.findTop50ByOrderByCreatedAtDesc().stream().map(p -> new PaymentDto(p.getId(), p.getOrder().getOrderNumber(), p.getMethod(), p.getStatus(), p.getAmount(), p.getProviderSessionId(), p.getProviderPaymentId(), p.getCreatedAt(), p.getUpdatedAt(), p.isDemoPayment())).toList();
+        return payments.findTop50ByOrderByCreatedAtDesc().stream().map(p -> new PaymentDto(p.getId(), p.getOrder().getOrderNumber(), p.getMethod(), p.getStatus(), p.getAmount(), p.getProviderSessionId(), p.getProviderPaymentId(), p.getCreatedAt(), p.getUpdatedAt(), p.isSimulated())).toList();
     }
 
     private void reduceStock(ShopOrder order) {
@@ -223,6 +249,7 @@ public class OrderService {
         List<OrderItemDto> items = order.getItems().stream().map(item -> new OrderItemDto(item.getProductId(), item.getProductName(), item.getSizeLabel(), item.getUnitPrice(), item.getQuantity(), item.getLineTotal())).toList();
         return new OrderDto(order.getId(), order.getOrderNumber(), order.getCustomerName(), order.getContactNumber(), order.getInstructions(), order.getVoidReason(), order.getStatus(), order.getPaymentMethod(),
             order.getPaymentStatus(), order.getTotal(), order.getAmountReceived(), order.getChangeAmount(), order.getCreatedAt(),
-            payment == null ? null : payment.getCheckoutUrl(), items, payment != null && payment.isDemoPayment());
+            payment == null ? null : payment.getCheckoutUrl(), items, payment != null && payment.isSimulated());
     }
 }
+

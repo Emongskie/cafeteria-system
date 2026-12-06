@@ -17,9 +17,4 @@ services:
         value: owner
       - key: OWNER_PASSWORD
         sync: false
-      - key: PUBLIC_BASE_URL
-        sync: false
-      - key: PAYMONGO_SECRET_KEY
-        sync: false
-      - key: PAYMONGO_WEBHOOK_SECRET
-        sync: false
+

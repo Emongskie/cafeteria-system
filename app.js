@@ -21,8 +21,9 @@ async function api(path, options = {}) {
   return response.status === 204 ? null : response.json();
 }
 function toast(message) { const el=$("#toast"); el.textContent=message; el.classList.add("show"); clearTimeout(toast.timer); toast.timer=setTimeout(()=>el.classList.remove("show"),3500); }
-function methodName(method) { return ({GCASH:"GCash",MAYA:"Maya",CARD:"Debit / credit card"})[String(method||"").toUpperCase()] || method || "—"; }
-function badge(value) { const slug=String(value||"pending").toLowerCase().replaceAll("_","-"); return '<span class="status-badge status-'+escapeHtml(slug)+'">'+escapeHtml(String(value||"Pending").replaceAll("_"," "))+'</span>'; }
+function methodName(method) { return ({GCASH:"GCash",MAYA:"Maya",CARD:"Debit / credit card",CASH:"Cash"})[String(method||"").toUpperCase()] || method || "—"; }
+function statusName(value) { return String(value||"Pending").replaceAll("_"," ") === "PENDING PAYMENT" ? "Pending Payment" : String(value||"Pending").replaceAll("_"," "); }
+function badge(value) { const slug=String(value||"pending").toLowerCase().replaceAll("_","-"); return '<span class="status-badge status-'+escapeHtml(slug)+'">'+escapeHtml(statusName(value))+'</span>'; }
 function setView(view) {
   document.querySelectorAll(".view").forEach(section=>section.classList.toggle("hidden", section.id !== view+"-view"));
   document.querySelectorAll(".nav-link[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view===view));
@@ -47,7 +48,7 @@ function renderOverview() {
   $("#incoming-count").textContent=pending.length;
   $("#queue-list").innerHTML=pending.length?pending.slice(0,6).map(o=>'<button class="queue-entry" data-order-detail="'+escapeHtml(o.orderNumber)+'"><span class="queue-mark">☕</span><span><b>'+escapeHtml(o.customerName||"Customer")+'</b><small>'+escapeHtml(o.orderNumber)+' · '+dateTime(o.createdAt)+'</small></span>'+badge(o.paymentStatus)+'<strong>'+money(o.total)+'</strong></button>').join(""):'<div class="empty-inline">New customer orders will appear here.</div>';
   $("#stock-list").innerHTML=low.length?low.slice(0,6).map(p=>'<div class="stock-entry"><span>'+escapeHtml(p.name)+'</span><b>'+p.stockQuantity+' left</b></div>').join(""):'<div class="empty-inline">No low-stock product alerts.</div>';
-  $("#payment-list").innerHTML=state.payments.length?state.payments.slice(0,6).map(p=>'<div class="payment-row"><span><b>'+escapeHtml(p.orderNumber)+'</b><small>'+methodName(p.method)+' · '+escapeHtml(p.providerPaymentId||p.providerSessionId||"Reference pending")+(p.demoPayment?' · legacy simulated record excluded from sales':'')+'</small></span>'+badge(p.demoPayment?"Legacy simulation":p.status)+'<strong>'+money(p.amount)+'</strong></div>').join(""):'<div class="empty-inline">Payment records will appear here.</div>';
+  $("#payment-list").innerHTML=state.payments.length?state.payments.slice(0,6).map(p=>'<div class="payment-row"><span><b>'+escapeHtml(p.orderNumber)+'</b><small>'+methodName(p.method)+' · '+(p.simulated?"Simulated result · no charge or transfer":p.method==="CASH"?"Owner confirmation":escapeHtml(p.providerPaymentId||p.providerSessionId||"Reference pending"))+'</small></span>'+badge(p.status)+'<strong>'+money(p.amount)+'</strong></div>').join(""):'<div class="empty-inline">Payment records will appear here.</div>';
   const activities=state.dashboard?.recentActivities||[];
   $("#activity-list").innerHTML=activities.length?activities.slice(0,6).map(a=>'<div class="activity-entry"><b>'+escapeHtml(a.message)+'</b><small>'+dateTime(a.occurredAt)+'</small></div>').join(""):'<div class="empty-inline">No recent activity.</div>';
 }
@@ -59,7 +60,7 @@ function printOrder(order) {
   page.document.close();
 }
 function orderRow(o) {
-  return '<div class="order-entry order-columns"><span><b>'+escapeHtml(o.orderNumber)+'</b><small>'+dateTime(o.createdAt)+'</small></span><span>'+escapeHtml(o.customerName||"Customer")+'<small>'+escapeHtml(o.contactNumber||"")+'</small></span><span>'+escapeHtml(itemSummary(o))+'</span><span>'+methodName(o.paymentMethod)+'<small>'+escapeHtml(o.paymentStatus)+'</small></span><span>'+badge(o.status)+'</span><b>'+money(o.total)+'</b><button class="table-action" data-order-detail="'+escapeHtml(o.orderNumber)+'">Open details</button></div>';
+  return '<div class="order-entry order-columns"><span><b>'+escapeHtml(o.orderNumber)+'</b><small>'+dateTime(o.createdAt)+'</small></span><span>'+escapeHtml(o.customerName||"Customer")+'<small>'+escapeHtml(o.contactNumber||"")+'</small></span><span>'+escapeHtml(itemSummary(o))+'</span><span>'+methodName(o.paymentMethod)+'<small>'+escapeHtml(statusName(o.paymentStatus))+'</small></span><span>'+badge(o.status)+'</span><b>'+money(o.total)+'</b><button class="table-action" data-order-detail="'+escapeHtml(o.orderNumber)+'">Open details</button></div>';
 }
 function renderOrders() {
   const active=state.orders.filter(o=>!["COMPLETED","CANCELLED"].includes(o.status));
@@ -92,9 +93,11 @@ async function loadEverything({announce=false}={}) {
 function openOrder(orderNumber) {
   const o=state.orders.find(row=>row.orderNumber===orderNumber);if(!o)return;
   $("#order-dialog-title").textContent="Order "+o.orderNumber;
-  const paid=o.paymentStatus==="PAID"&&!o.demoPayment;
-  $("#order-detail-body").innerHTML='<dl class="detail-list"><dt>Customer</dt><dd>'+escapeHtml(o.customerName||"Customer")+'</dd><dt>Contact number</dt><dd>'+escapeHtml(o.contactNumber||"—")+'</dd><dt>Order date</dt><dd>'+dateTime(o.createdAt)+'</dd><dt>Payment method / status</dt><dd>'+methodName(o.paymentMethod)+' · '+badge(o.paymentStatus)+'</dd><dt>Order status</dt><dd>'+badge(o.status)+'</dd><dt>Items</dt><dd>'+o.items.map(i=>escapeHtml(i.name)+" · "+escapeHtml(i.size)+" · "+i.quantity+" × "+money(i.unitPrice)+" = "+money(i.lineTotal)).join("<br>")+'</dd><dt>Subtotal</dt><dd>'+money(o.total)+'</dd><dt>Total</dt><dd>'+money(o.total)+'</dd><dt>Customer instructions</dt><dd>'+escapeHtml(o.instructions||"None")+'</dd>'+(o.voidReason?'<dt>Cancellation reason</dt><dd>'+escapeHtml(o.voidReason)+'</dd>':'')+'</dl><div class="detail-actions">'+(paid?'<a class="table-action" href="/api/orders/'+encodeURIComponent(o.orderNumber)+'/receipt" target="_blank" rel="noopener">Download PDF receipt</a>':'')+'<button class="table-action" data-print-order="'+escapeHtml(o.orderNumber)+'">Print order details</button></div>';
+  const paid=o.paymentStatus==="PAID";
+  $("#order-detail-body").innerHTML='<dl class="detail-list"><dt>Customer</dt><dd>'+escapeHtml(o.customerName||"Customer")+'</dd><dt>Contact number</dt><dd>'+escapeHtml(o.contactNumber||"—")+'</dd><dt>Order date</dt><dd>'+dateTime(o.createdAt)+'</dd><dt>Payment method / status</dt><dd>'+methodName(o.paymentMethod)+' · '+badge(o.paymentStatus)+(o.simulated?'<br><small>Simulated result; no money was charged or transferred.</small>':'')+'</dd><dt>Order status</dt><dd>'+badge(o.status)+'</dd><dt>Items</dt><dd>'+o.items.map(i=>escapeHtml(i.name)+" · "+escapeHtml(i.size)+" · "+i.quantity+" × "+money(i.unitPrice)+" = "+money(i.lineTotal)).join("<br>")+'</dd><dt>Subtotal</dt><dd>'+money(o.total)+'</dd><dt>Total</dt><dd>'+money(o.total)+'</dd><dt>Customer instructions</dt><dd>'+escapeHtml(o.instructions||"None")+'</dd>'+(o.voidReason?'<dt>Cancellation reason</dt><dd>'+escapeHtml(o.voidReason)+'</dd>':'')+'</dl><div class="detail-actions">'+(paid?'<a class="table-action" href="/api/orders/'+encodeURIComponent(o.orderNumber)+'/receipt" target="_blank" rel="noopener">Download PDF receipt</a>':'')+'<button class="table-action" data-print-order="'+escapeHtml(o.orderNumber)+'">Print order details</button></div>';
   const actions=$("#order-status-actions");actions.innerHTML="";
+  if(o.status==="PENDING_PAYMENT"&&o.paymentMethod==="CASH"&&o.paymentStatus==="PENDING_PAYMENT")
+    actions.insertAdjacentHTML("beforeend",'<button class="primary-small" data-confirm-cash="'+escapeHtml(o.orderNumber)+'">Mark cash received · Paid</button>');
   if(!["COMPLETED","CANCELLED"].includes(o.status)){
     const next=({PENDING:"Confirm order",PENDING_PAYMENT:"Cancel unpaid order",CONFIRMED:"Mark preparing",PREPARING:"Mark ready for pickup",READY:"Mark completed"})[o.status];
     if(o.paymentStatus==="PAID"&&next){const target=({PENDING:"CONFIRMED",CONFIRMED:"PREPARING",PREPARING:"READY",READY:"COMPLETED"})[o.status];if(target)actions.insertAdjacentHTML("beforeend",'<button class="primary-small" data-order-transition="'+target+'" data-order="'+escapeHtml(o.orderNumber)+'">'+next+'</button>');}
@@ -123,6 +126,8 @@ async function runReport() {
   $("#report-methods").innerHTML=Object.entries(report.paymentBreakdown).map(([method,amount])=>'<div class="method-row"><span>'+methodName(method)+'</span><b>'+money(amount)+'</b></div>').join("");
 }
 document.addEventListener("click",async event=>{
+  const cash=event.target.closest("[data-confirm-cash]");
+  if(cash){try{await api("/orders/"+encodeURIComponent(cash.dataset.confirmCash)+"/payment/confirm",{method:"POST"});$("#order-dialog").close();await loadEverything();toast("Cash payment marked Paid.");}catch(e){toast(e.message);}return;}
   const nav=event.target.closest("[data-view]");if(nav){setView(nav.dataset.view);return;}
   const jump=event.target.closest("[data-jump]");if(jump){setView(jump.dataset.jump);return;}
   const detail=event.target.closest("[data-order-detail]");if(detail){openOrder(detail.dataset.orderDetail);return;}
@@ -168,3 +173,9 @@ $("#report-from").value=todayPht();$("#report-to").value=todayPht();
 loadEverything().then(()=>runReport().catch(()=>{}));
 setInterval(()=>loadEverything({announce:true}),15000);
 if("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(()=>{});
+
+const logoutForm=$("#logout-form"), signOutDialog=$("#signout-dialog");
+logoutForm.addEventListener("submit",event=>{if(logoutForm.dataset.confirmed==="yes")return;event.preventDefault();signOutDialog.showModal();});
+$("#signout-cancel").addEventListener("click",()=>signOutDialog.close());
+$("#signout-confirm").addEventListener("click",async()=>{const button=$("#signout-confirm");button.disabled=true;try{const csrf=await fetch("/api/csrf",{credentials:"same-origin"}).then(r=>r.ok?r.json():null);if(!csrf?.token)throw new Error("Could not verify this session. Please try again.");$("#logout-csrf").value=csrf.token;signOutDialog.close();logoutForm.dataset.confirmed="yes";logoutForm.requestSubmit();}catch(error){toast(error.message);}finally{button.disabled=false;}});
+

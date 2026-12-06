@@ -76,4 +76,23 @@ class ReceiptServiceTest {
             assertTrue(text.contains("PAGE 2 OF 2"));
         }
     }
+
+    @Test void includesPendingCashStatusInTheSavedOrderReceipt() throws Exception {
+        var order = new ShopOrder("KB-TEST-CASH", "Test Customer", "PENDING_PAYMENT", "CASH", "PENDING_PAYMENT",
+            new BigDecimal("75.50"), null, BigDecimal.ZERO, Instant.parse("2026-12-05T04:00:00Z"));
+        order.addItem(new OrderItem(1L, "Kapeng Barako", "Regular", new BigDecimal("75.50"), 1, new BigDecimal("75.50")));
+        when(orders.findByOrderNumber("KB-TEST-CASH")).thenReturn(Optional.of(order));
+        when(payments.findByOrder_OrderNumber("KB-TEST-CASH")).thenReturn(Optional.of(
+            new PaymentRecord(order, "CASH", "PENDING_PAYMENT", new BigDecimal("75.50"), Instant.parse("2026-12-05T04:00:00Z"))));
+        when(profiles.findById(1L)).thenReturn(Optional.empty());
+        var service = new ReceiptService(orders, payments, profiles, Clock.systemUTC());
+
+        byte[] pdf = service.createPdf("KB-TEST-CASH");
+        try (var document = org.apache.pdfbox.Loader.loadPDF(pdf)) {
+            String text = new org.apache.pdfbox.text.PDFTextStripper().getText(document);
+            assertTrue(text.contains("Pending Payment"));
+            assertTrue(text.contains("KB-TEST-CASH"));
+        }
+    }
 }
+

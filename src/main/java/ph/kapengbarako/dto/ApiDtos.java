@@ -22,16 +22,16 @@ public final class ApiDtos {
                              String imageUrl, boolean available, Integer stockQuantity, List<String> sizes, Instant updatedAt) {}
     public record OrderLineInput(@NotNull Long productId, @Positive int quantity, String size) {}
     public record CreateOrderRequest(@NotEmpty List<@Valid OrderLineInput> items, @NotBlank String paymentMethod,
-                                     BigDecimal amountReceived, @Size(max=120) String customerName,
+                                     BigDecimal amountReceived, @NotBlank @Size(max=120) String customerName,
                                      @NotBlank @Size(max=40) String contactNumber, @Size(max=500) String instructions) {}
     public record OrderItemDto(Long productId, String name, String size, BigDecimal unitPrice, int quantity, BigDecimal lineTotal) {}
     public record OrderDto(Long id, String orderNumber, String customerName, String contactNumber, String instructions,
                            String voidReason, String status, String paymentMethod,
                            String paymentStatus, BigDecimal total, BigDecimal amountReceived, BigDecimal changeAmount,
-                           Instant createdAt, String checkoutUrl, List<OrderItemDto> items, boolean demoPayment) {}
+                           Instant createdAt, String checkoutUrl, List<OrderItemDto> items, boolean simulated) {}
     public record PaymentDto(Long id, String orderNumber, String method, String status, BigDecimal amount,
                              String providerSessionId, String providerPaymentId, Instant createdAt, Instant updatedAt,
-                             boolean demoPayment) {}
+                             boolean simulated) {}
     public record OwnerDto(String name, String tagline, String photoUrl, String location) {}
     public record ProfileInput(@NotBlank @Size(max=120) String name, @NotBlank @Size(max=180) String tagline,
                                @Size(max=220) String location) {}
@@ -48,3 +48,4 @@ public final class ApiDtos {
                                List<OrderDto> recentOrders, Map<String, BigDecimal> paymentBreakdown,
                                List<SalesPointDto> salesOverview, List<ActivityDto> recentActivities) {}
 }
+

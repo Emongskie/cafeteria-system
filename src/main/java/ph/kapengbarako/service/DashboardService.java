@@ -40,7 +40,7 @@ public class DashboardService {
         BigDecimal sales = BigDecimal.ZERO.setScale(2);
         long count = 0;
         var methods = new LinkedHashMap<String, BigDecimal>();
-        for (String method : List.of("GCASH", "MAYA", "CARD")) methods.put(method, BigDecimal.ZERO.setScale(2));
+        for (String method : List.of("GCASH", "MAYA", "CARD", "CASH")) methods.put(method, BigDecimal.ZERO.setScale(2));
         for (ShopOrder order : todayOrders) {
             if (!validSale(order)) continue;
             sales = sales.add(order.getTotal()); count++;
@@ -67,7 +67,7 @@ public class DashboardService {
         var end = to.plusDays(1).atStartOfDay(clock.getZone()).toInstant();
         List<ShopOrder> range = orders.findByCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtAsc(start, end);
         var methods = new LinkedHashMap<String, BigDecimal>();
-        for (String method : List.of("GCASH", "MAYA", "CARD")) methods.put(method, BigDecimal.ZERO.setScale(2));
+        for (String method : List.of("GCASH", "MAYA", "CARD", "CASH")) methods.put(method, BigDecimal.ZERO.setScale(2));
         var completed = range.stream().filter(this::validSale).toList();
         completed.forEach(o -> methods.merge(o.getPaymentMethod(), o.getTotal(), BigDecimal::add));
         BigDecimal total = completed.stream().map(ShopOrder::getTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -76,6 +76,7 @@ public class DashboardService {
 
     private boolean validSale(ShopOrder order) {
         if (!"PAID".equals(order.getPaymentStatus()) || !"COMPLETED".equals(order.getStatus())) return false;
-        return payments.findByOrder_OrderNumber(order.getOrderNumber()).map(payment -> !payment.isDemoPayment() && "PAID".equals(payment.getStatus())).orElse(false);
+        return payments.findByOrder_OrderNumber(order.getOrderNumber()).map(payment -> !payment.isSimulated() && "PAID".equals(payment.getStatus())).orElse(false);
     }
 }
+

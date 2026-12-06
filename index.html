@@ -82,20 +82,23 @@
       <button class="dialog-close" type="button" id="cart-close" aria-label="Close">×</button>
       <span class="section-kicker">YOUR LITTLE COFFEE BREAK</span><h2>Your bag <span id="bag-count">0</span></h2>
       <div class="bag-items" id="bag-items"><p class="bag-empty">Your bag is waiting for something lovely.</p></div>
-      <label class="checkout-label" for="customer-name">Name for the order</label><input class="checkout-input" id="customer-name" maxlength="120" placeholder="Your name">
+      <label class="checkout-label" for="customer-name">Name for the order</label><input class="checkout-input" id="customer-name" maxlength="120" placeholder="Your name" required>
       <label class="checkout-label" for="customer-phone">Contact number</label><input class="checkout-input" id="customer-phone" type="tel" autocomplete="tel" maxlength="40" placeholder="09xx xxx xxxx" required>
       <label class="checkout-label" for="customer-instructions">Order instructions (optional)</label><textarea class="checkout-input" id="customer-instructions" maxlength="500" rows="2" placeholder="Pickup notes or drink preferences"></textarea>
       <div class="checkout-total"><span>Total</span><b id="bag-total">₱0.00</b></div>
       <div class="payment-choice">
         <span class="checkout-label">Choose payment</span>
-        <div class="payment-options"><button type="button" class="payment-option active" data-payment="GCASH">GCash</button><button type="button" class="payment-option" data-payment="MAYA">Maya</button><button type="button" class="payment-option" data-payment="CARD">Debit / credit card</button></div>
+        <div class="payment-options"><button type="button" class="payment-option active" data-payment="GCASH" aria-pressed="true">GCash</button><button type="button" class="payment-option" data-payment="MAYA" aria-pressed="false">Maya</button><button type="button" class="payment-option" data-payment="CARD" aria-pressed="false">Debit / credit card</button><button type="button" class="payment-option" data-payment="CASH" aria-pressed="false">Cash</button></div>
+        <p class="payment-instructions" id="payment-instructions" aria-live="polite"></p>
       </div>
       <button class="button button-dark checkout-submit" id="checkout-submit" type="submit" disabled>Place your order <span>↗</span></button>
       <p class="checkout-error" id="checkout-error" role="status"></p>
     </form>
   </dialog>
-  <dialog class="success-dialog" id="success-dialog"><button class="dialog-close" type="button" data-close-success aria-label="Close">×</button><div class="success-mark">✓</div><span class="section-kicker">KAPENG BARAKO · ANTIPOLO</span><h2 id="confirmation-title">Your order has been successfully placed!</h2><p id="confirmation-message">Payment is being confirmed by PayMongo.</p><div class="success-order" id="success-order"></div><div class="receipt-actions"><a class="button button-dark" id="customer-download-receipt" href="#" hidden>Download receipt (PDF) <span>↓</span></a><button class="button button-dark" id="customer-print-receipt" type="button" hidden>Print receipt <span>↗</span></button></div><button class="button button-dark" type="button" data-close-success>Back to the shop <span>↗</span></button></dialog>
+  <dialog class="payment-confirm-dialog" id="payment-confirm-dialog"><form method="dialog"><button class="dialog-close" type="button" id="payment-confirm-close" aria-label="Close">×</button><span class="section-kicker">CHECKOUT CONFIRMATION</span><h2 id="payment-confirm-title">Confirm payment</h2><p id="payment-confirm-description"></p><button class="button button-dark" type="button" id="payment-confirm-submit">Confirm and place order <span>↗</span></button></form></dialog>
+  <dialog class="success-dialog" id="success-dialog"><button class="dialog-close" type="button" data-close-success aria-label="Close">×</button><div class="success-mark">✓</div><span class="section-kicker">KAPENG BARAKO · ANTIPOLO</span><h2 id="confirmation-title">Your order has been successfully placed!</h2><p id="confirmation-message"></p><div class="success-order" id="success-order"></div><div class="receipt-actions"><a class="button button-dark" id="customer-download-receipt" href="#">Download receipt (PDF) <span>↓</span></a><button class="button button-dark" id="customer-print-receipt" type="button">Print receipt <span>↗</span></button></div><button class="button button-dark" type="button" data-close-success>Back to the shop <span>↗</span></button></dialog>
   <div class="shop-toast" id="shop-toast" role="status" aria-live="polite"></div>
   <script src="shop.js"></script>
 </body>
 </html>
+

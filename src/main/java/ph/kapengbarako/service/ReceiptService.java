@@ -36,8 +36,7 @@ public class ReceiptService {
 
     public byte[] createPdf(String orderNumber) {
         ShopOrder order = orders.findByOrderNumber(orderNumber).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
-        if (!"PAID".equals(order.getPaymentStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT, "Receipt is available after payment is confirmed");
-        if (payments.findByOrder_OrderNumber(orderNumber).map(p -> p.isDemoPayment() || !"PAID".equals(p.getStatus())).orElse(true)) throw new ResponseStatusException(HttpStatus.CONFLICT, "A verified payment is required for a customer receipt");
+        if (payments.findByOrder_OrderNumber(orderNumber).isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "The saved payment record is not available for this order");
         OwnerDto profile = profiles.findById(1L).map(p -> new OwnerDto(p.getName(), p.getTagline(), p.getPhotoUrl(), p.getLocation()))
             .orElse(new OwnerDto("Owner", "Para sa puso mong ginago.", "/icon.svg", "Antipolo City, Rizal, Philippines"));
         OrderDto dto = OrderService.dto(order, payments.findByOrder_OrderNumber(orderNumber).orElse(null));
@@ -64,7 +63,8 @@ public class ReceiptService {
                         text(stream, "TOTAL", 262, y, 11, true); text(stream, "PHP " + dto.total().toPlainString(), 350, y, 11, true); y -= 18;
                         text(stream, "Customer: " + shorten(dto.customerName() == null ? "Customer" : dto.customerName(), 36), 42, y, 8, false); y -= 13;
                         text(stream, "Contact: " + shorten(dto.contactNumber() == null ? "—" : dto.contactNumber(), 35), 42, y, 8, false); y -= 13;
-                        text(stream, "Payment: " + dto.paymentMethod() + " · Status: " + dto.paymentStatus(), 42, y, 8, false); y -= 13;
+                        text(stream, "Payment: " + dto.paymentMethod() + " · Status: " + paymentStatus(dto.paymentStatus()), 42, y, 8, false); y -= 13;
+                        if (dto.simulated()) { text(stream, "SIMULATED RESULT · NO MONEY CHARGED OR TRANSFERRED", 42, y, 7, false); y -= 13; }
                         text(stream, "Order status: " + dto.status(), 42, y, 8, false); y -= 13;
                         if (dto.instructions() != null && !dto.instructions().isBlank()) { text(stream, "Notes: " + shorten(dto.instructions(), 60), 42, y, 8, false); y -= 13; }
                         text(stream, "Location: " + shorten(profile.location(), 42), 42, y, 8, false); y -= 16;
@@ -93,6 +93,7 @@ public class ReceiptService {
     }
 
     private static String shorten(String value, int max) { return value.length() <= max ? value : value.substring(0, max - 3) + "..."; }
+    private static String paymentStatus(String status) { return "PENDING_PAYMENT".equals(status) ? "Pending Payment" : status; }
     private static void text(PDPageContentStream stream, String value, float x, float y, int size, boolean bold) throws IOException {
         String safe = value.replace("₱", "PHP ").replace("…", "...").replaceAll("[^\\x20-\\x7E]", "?");
         stream.beginText();
@@ -100,3 +101,4 @@ public class ReceiptService {
         stream.newLineAtOffset(x, y); stream.showText(safe); stream.endText();
     }
 }
+

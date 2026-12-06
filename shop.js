@@ -62,7 +62,7 @@ async function loadMenu() {
   renderTabs(); renderProducts();
 }
 async function placeOrder(event) {
-  event.preventDefault();
+  if (event) event.preventDefault();
   const button = $("#checkout-submit");
   const error = $("#checkout-error");
   error.textContent = "";
@@ -86,8 +86,7 @@ async function placeOrder(event) {
     });
     const order = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(order.message || "We couldn’t place that order. Please try again.");
-    if (order.checkoutUrl) { location.assign(order.checkoutUrl); return; }
-    throw new Error("Secure payment checkout was not created. No payment was taken.");
+    await showOrderConfirmation(order.orderNumber);
   } catch (errorValue) {
     error.textContent = errorValue.message || "We couldn’t place that order. Please try again.";
   } finally {
@@ -98,7 +97,7 @@ async function placeOrder(event) {
 $("#year").textContent = new Date().getFullYear();
 $("#cart-open").addEventListener("click", () => $("#cart-dialog").showModal());
 $("#cart-close").addEventListener("click", () => $("#cart-dialog").close());
-$("#checkout-form").addEventListener("submit", placeOrder);
+$("#checkout-form").addEventListener("submit", event => { event.preventDefault(); openPaymentConfirmation(); });
 $("#category-tabs").addEventListener("click", event => {
   const button = event.target.closest("[data-category]"); if (!button) return;
   state.category = button.dataset.category; renderTabs(); renderProducts();
@@ -110,10 +109,31 @@ $("#bag-items").addEventListener("click", event => {
   const button = event.target.closest("[data-step]"); if (button) changeQuantity(button.dataset.key, button.dataset.step);
 });
 document.querySelectorAll("[data-close-success]").forEach(button => button.addEventListener("click", () => $("#success-dialog").close()));
+$("#payment-confirm-close").addEventListener("click", () => $("#payment-confirm-dialog").close());
+$("#payment-confirm-submit").addEventListener("click", () => { $("#payment-confirm-dialog").close(); placeOrder(); });
 document.querySelectorAll("[data-payment]").forEach(button => button.addEventListener("click", () => {
   state.payment = button.dataset.payment;
-  document.querySelectorAll("[data-payment]").forEach(option => option.classList.toggle("active", option === button));
+  document.querySelectorAll("[data-payment]").forEach(option => {
+    option.classList.toggle("active", option === button);
+    option.setAttribute("aria-pressed", String(option === button));
+  });
+  renderPaymentInstructions();
 }));
+function paymentLabel(method) { return ({ GCASH:"GCash", MAYA:"Maya", CARD:"Debit / credit card", CASH:"Cash" })[method] || method; }
+function renderPaymentInstructions() {
+  $("#payment-instructions").textContent = state.payment === "CASH"
+    ? "Pay cash when you collect your order. Payment stays Pending Payment until the owner confirms receipt."
+    : "This " + paymentLabel(state.payment) + " result is simulated for this presentation. No money is charged or transferred, and no card details are collected.";
+}
+function openPaymentConfirmation() {
+  const cash = state.payment === "CASH";
+  $("#payment-confirm-title").textContent = cash ? "Place cash order" : "Confirm " + paymentLabel(state.payment) + " payment";
+  $("#payment-confirm-description").textContent = cash
+    ? "Pay when you collect the order. The owner will mark it Paid after receiving the cash."
+    : "Continue with a simulated " + paymentLabel(state.payment) + " result. No money will be charged or transferred.";
+  $("#payment-confirm-submit").textContent = cash ? "Place cash order" : "Confirm and place order";
+  $("#payment-confirm-dialog").showModal();
+}
 document.querySelectorAll('.shop-nav a[href="#menu"]').forEach(a => a.addEventListener("click", () => $("#shop-nav").classList.remove("open")));
 $("#menu-toggle").addEventListener("click", () => {
   const open = $("#shop-nav").classList.toggle("open");
@@ -131,17 +151,20 @@ loadMenu().catch(() => {
   $("#product-grid").innerHTML = '<div class="menu-loading">The menu is taking a coffee break. Please try again in a moment.</div>';
   toast("We couldn’t load the menu.");
 });
+renderPaymentInstructions();
 async function showOrderConfirmation(orderNumber) {
   const order = await fetch("/api/public/orders/" + encodeURIComponent(orderNumber), { credentials: "same-origin" }).then(r => r.ok ? r.json() : Promise.reject(new Error("Order not found")));
   const title = $("#confirmation-title"); const message = $("#confirmation-message");
-  const verifiedPaid = order.paymentStatus === "PAID" && !order.demoPayment;
-  title.textContent = verifiedPaid ? "Your order has been successfully placed!" : "We’re confirming your payment.";
-  message.textContent = verifiedPaid ? "Your order is in the queue. You can save or print this receipt." : "PayMongo has not confirmed this payment yet. Keep your order number for reference.";
-  $("#success-order").innerHTML = '<b>' + escapeHtml(order.orderNumber) + '</b><br>' + escapeHtml(order.customerName || "Customer") + ' · ' + escapeHtml(order.contactNumber || "") + '<br>' + new Intl.DateTimeFormat("en-PH", { dateStyle:"medium", timeStyle:"short", timeZone:"Asia/Manila" }).format(new Date(order.createdAt)) + ' PHT<br>' + order.items.map(item => escapeHtml(item.name) + ' · ' + escapeHtml(item.size) + ' × ' + item.quantity + ' · ' + money(item.lineTotal)).join("<br>") + '<br><b>Total · ' + money(order.total) + '</b><br>' + escapeHtml(order.paymentMethod) + ' · ' + escapeHtml(order.paymentStatus);
+  const paymentStatus = order.paymentStatus === "PENDING_PAYMENT" ? "Pending Payment" : order.paymentStatus;
+  title.textContent = "Your order has been successfully placed!";
+  message.textContent = order.paymentMethod === "CASH"
+    ? "Pay cash when collecting your order. Payment remains pending until the owner confirms receipt."
+    : order.paymentStatus === "PAID"
+      ? "Payment status: Paid (simulated for presentation). No money was charged or transferred."
+      : "The simulated payment failed. No money was charged or transferred; your order is saved with Failed status.";
+  $("#success-order").innerHTML = '<b>Order Number</b> · ' + escapeHtml(order.orderNumber) + '<br><b>Customer</b> · ' + escapeHtml(order.customerName || "Customer") + ' · ' + escapeHtml(order.contactNumber || "") + '<br><b>Order date</b> · ' + new Intl.DateTimeFormat("en-PH", { dateStyle:"medium", timeStyle:"short", timeZone:"Asia/Manila" }).format(new Date(order.createdAt)) + ' PHT<br><b>Products</b><br>' + order.items.map(item => escapeHtml(item.name) + ' · ' + escapeHtml(item.size) + ' × ' + item.quantity + ' · ' + money(item.lineTotal)).join("<br>") + '<br><b>Total</b> · ' + money(order.total) + '<br><b>Payment method</b> · ' + escapeHtml(paymentLabel(order.paymentMethod)) + '<br><b>Payment status</b> · ' + escapeHtml(paymentStatus);
   const receipt = "/api/public/orders/" + encodeURIComponent(order.orderNumber) + "/receipt";
   $("#customer-download-receipt").href = receipt;
-  $("#customer-download-receipt").hidden = !verifiedPaid;
-  $("#customer-print-receipt").hidden = !verifiedPaid;
   $("#customer-print-receipt").onclick = () => window.open(receipt + "?download=false", "_blank", "noopener");
   $("#success-dialog").showModal();
   state.cart.clear(); $("#customer-name").value = ""; $("#customer-phone").value = ""; $("#customer-instructions").value = ""; renderCart();
@@ -159,7 +182,7 @@ async function handlePaymentReturn() {
   for (let attempt=0; attempt<20; attempt++) {
     try {
       const order = await fetch("/api/public/orders/" + encodeURIComponent(orderNumber), { credentials:"same-origin" }).then(r => r.ok ? r.json() : Promise.reject());
-      if (order.paymentStatus === "PAID" && !order.demoPayment) { await showOrderConfirmation(orderNumber); return; }
+      if (["PAID", "PENDING_PAYMENT", "FAILED"].includes(order.paymentStatus)) { await showOrderConfirmation(orderNumber); return; }
     } catch {}
     await new Promise(resolve => setTimeout(resolve, 1500));
   }
@@ -167,3 +190,4 @@ async function handlePaymentReturn() {
 }
 fetch("/api/public/business").then(r=>r.ok?r.json():null).then(business=>{if(business){$("#business-location").textContent=business.location;}}).catch(()=>{});
 handlePaymentReturn();
+

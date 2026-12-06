@@ -57,8 +57,10 @@ public class ShopOrder {
     public void setCustomerDetails(String contactNumber, String instructions) { this.contactNumber = contactNumber; this.instructions = instructions; }
     public void addItem(OrderItem item) { items.add(item); item.setOrder(this); }
     public void markPaid() { paymentStatus = "PAID"; if ("PENDING_PAYMENT".equals(status)) status = "PENDING"; }
-    public void updateStatus(String status, String reason) { this.status = status; this.voidReason = reason; if ("CANCELLED".equals(status) && "PENDING".equals(paymentStatus)) paymentStatus = "CANCELLED"; }
-    public void cancelPending() { if ("PENDING_PAYMENT".equals(status)) { status = "CANCELLED"; paymentStatus = "CANCELLED"; voidReason = "Customer left PayMongo checkout before paying"; } }
+    public void markPaymentFailed() { paymentStatus = "FAILED"; }
+    public void markRefunded() { paymentStatus = "REFUNDED"; }
+    public void updateStatus(String status, String reason) { this.status = status; this.voidReason = reason; if ("CANCELLED".equals(status) && ("PENDING".equals(paymentStatus) || "PENDING_PAYMENT".equals(paymentStatus))) paymentStatus = "CANCELLED"; }
+    public void cancelPending() { if ("PENDING_PAYMENT".equals(status)) { status = "CANCELLED"; paymentStatus = "CANCELLED"; voidReason = "Customer cancelled before payment was confirmed"; } }
     public Long getId() { return id; }
     public String getOrderNumber() { return orderNumber; }
     public String getCustomerName() { return customerName; }
@@ -74,3 +76,4 @@ public class ShopOrder {
     public Instant getCreatedAt() { return createdAt; }
     public List<OrderItem> getItems() { return items; }
 }
+
