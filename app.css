@@ -216,7 +216,9 @@ html[data-theme="dark"] #overview-view .stat-card b{color:var(--owner-ink)}
 @media(max-width:520px){#overview-view .stats-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}#overview-view .stat-card{grid-template-columns:1fr;justify-items:start;align-content:start;min-height:125px;padding:13px}#overview-view .stat-card>div{gap:6px}#overview-view .stat-card .stat-icon{width:32px;height:32px;font-size:15px}#overview-view .stat-card small{font-size:9px}#overview-view .stat-card b{font-size:clamp(17px,5vw,22px)}}
 @media(max-width:360px){#overview-view .stats-row{grid-template-columns:minmax(0,1fr)}}
 /* Use the supplied coffee emblem and keep report metrics readable at every width. */
-.brand-logo{display:block;width:42px;height:42px;flex:none;object-fit:contain;border-radius:50%;background:#f5eee7}
+.brand-logo{display:block;width:42px;height:42px;flex:none;object-fit:contain;border-radius:0;background:transparent}
+.avatar img.brand-avatar{object-fit:contain;object-position:center;background:transparent;border-radius:0}
+.avatar.brand-avatar{background:transparent}
 .brand{gap:10px}
 .analytics-stats{grid-template-columns:repeat(4,minmax(0,1fr));align-items:stretch;gap:14px}
 .analytics-stats .stat-card{height:auto;min-height:112px;min-width:0;overflow:hidden;align-items:flex-start;padding:16px;gap:11px}

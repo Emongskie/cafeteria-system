@@ -23,7 +23,7 @@ public class ProfileService {
         this.profiles = profiles; this.activities = activities; this.clock = clock; this.shopSettings=shopSettings;
     }
     @Transactional(readOnly = true)
-    public OwnerDto get() { return dto(profiles.findById(1L).orElse(new OwnerProfile("Owner", "Para sa puso mong ginago.", "/logo-coffee-icon.png"))); }
+    public OwnerDto get() { return dto(profiles.findById(1L).orElse(new OwnerProfile("Owner", "Para sa puso mong ginago.", "/kapeng-barako-logo.png"))); }
     public BusinessDto business() {
         var owner = get(); SettingsDto settings = shopSettings.get();
         return new BusinessDto(settings.shopName(), owner.tagline(), settings.ownerName(), settings.location(), settings.telephone(),
@@ -31,7 +31,7 @@ public class ProfileService {
     }
     @Transactional
     public OwnerDto update(ProfileInput input) {
-        OwnerProfile profile = profiles.findById(1L).orElseGet(() -> profiles.save(new OwnerProfile(input.name(), input.tagline(), "/logo-coffee-icon.png")));
+        OwnerProfile profile = profiles.findById(1L).orElseGet(() -> profiles.save(new OwnerProfile(input.name(), input.tagline(), "/kapeng-barako-logo.png")));
         profile.update(input.name().trim(), input.tagline().trim());
         profile.updateLocation(input.location());
         shopSettings.updateOwnerName(profile.getName());

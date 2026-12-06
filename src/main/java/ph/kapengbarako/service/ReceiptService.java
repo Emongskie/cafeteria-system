@@ -55,7 +55,7 @@ public class ReceiptService {
         var payment = payments.findByOrder_OrderNumber(orderNumber)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The saved payment record is not available for this order"));
         OwnerDto profile = profiles.findById(1L).map(p -> new OwnerDto(p.getName(), p.getTagline(), p.getPhotoUrl(), p.getLocation()))
-            .orElse(new OwnerDto("Owner", "Para sa puso mong ginago.", "/logo-coffee-icon.png", "Antipolo City, Rizal, Philippines"));
+            .orElse(new OwnerDto("Owner", "Para sa puso mong ginago.", "/kapeng-barako-logo.png", "Antipolo City, Rizal, Philippines"));
         OrderDto dto = OrderService.dto(order, payment);
 
         try (PDDocument document = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {

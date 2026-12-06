@@ -34,7 +34,7 @@ public class SeedData {
                 products.saveAll(starter);
             }
             if (!profiles.existsById(1L)) {
-                profiles.save(new OwnerProfile("Mark Justine C. Heguellina", "Para sa puso mong ginago.", "/logo-coffee-icon.png"));
+                profiles.save(new OwnerProfile("Mark Justine C. Heguellina", "Para sa puso mong ginago.", "/kapeng-barako-logo.png"));
             }
             if (!settings.existsById(1L)) {
                 String location = profiles.findById(1L).map(OwnerProfile::getLocation).orElse("Antipolo City, Rizal, Philippines");

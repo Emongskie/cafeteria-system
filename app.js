@@ -50,7 +50,7 @@ function setView(view) {
 function renderProfile() {
   if(!state.profile)return;
   $("#owner-name").textContent=state.profile.name; $("#welcome-owner").textContent=state.profile.name.split(/\s+/)[0];
-  const savedPhoto=state.profile.photoUrl||"";$("#owner-avatar").src=savedPhoto&&!savedPhoto.includes("/icon.svg")?savedPhoto:"/logo-coffee-icon.png"; $("#owner-avatar").alt=state.profile.name+" profile";
+  const savedPhoto=state.profile.photoUrl||"",hasOwnerPortrait=!!savedPhoto&&!savedPhoto.includes("/icon.svg")&&!savedPhoto.includes("/logo-coffee-icon.png")&&!savedPhoto.includes("/kapeng-barako-logo.png");$("#owner-avatar").src=hasOwnerPortrait?savedPhoto:"/kapeng-barako-logo.png";$("#owner-avatar").classList.toggle("brand-avatar",!hasOwnerPortrait);$("#owner-avatar").parentElement.classList.toggle("brand-avatar",!hasOwnerPortrait);$("#owner-avatar").alt=hasOwnerPortrait?state.profile.name+" profile":"Kapeng Barako logo";
   $("#profile-name").value=state.profile.name; $("#profile-tagline").value=state.profile.tagline;
   $("#footer-location").textContent=state.settings?.location||state.profile.location||"Antipolo City, Rizal, Philippines";
   if(state.settings){
