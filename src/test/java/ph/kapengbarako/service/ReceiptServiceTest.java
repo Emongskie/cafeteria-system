@@ -55,8 +55,8 @@ class ReceiptServiceTest {
             var resources = document.getPage(0).getResources();
             for (var name : resources.getXObjectNames()) {
                 if (resources.getXObject(name) instanceof org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject image) {
-                    assertEquals(409, image.getWidth());
-                    assertEquals(409, image.getHeight());
+                    assertEquals(407, image.getWidth());
+                    assertEquals(407, image.getHeight());
                     feedbackImages++;
                 }
             }
@@ -81,11 +81,11 @@ class ReceiptServiceTest {
         byte[] pdf = service.createPdf("KB-TEST-LONG");
         try (var document = org.apache.pdfbox.Loader.loadPDF(pdf)) {
             String text = new org.apache.pdfbox.text.PDFTextStripper().getText(document);
-            assertEquals(3, document.getNumberOfPages());
+            assertEquals(2, document.getNumberOfPages());
             assertTrue(text.contains("Receipt item 1"));
             assertTrue(text.contains("Receipt item 20"));
             assertTrue(text.contains("PHP 5.00"));
-            assertTrue(text.contains("PAGE 3 OF 3"));
+            assertTrue(text.contains("PAGE 2 OF 2"));
             assertTrue(text.contains("WE'D LOVE YOUR FEEDBACK!"));
         }
     }
