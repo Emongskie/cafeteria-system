@@ -48,6 +48,7 @@ public class ApiController {
     }
 
     @GetMapping("/products") public List<ProductDto> productList(@RequestParam(defaultValue="false") boolean includeUnavailable) { return products.list(includeUnavailable); }
+    @GetMapping("/public/products") public List<ProductDto> publicProductList() { return products.list(false); }
     @PostMapping("/products") public ProductDto addProduct(@Valid @RequestBody ProductInput input) { return products.create(input); }
     @PutMapping("/products/{id}") public ProductDto editProduct(@PathVariable long id, @Valid @RequestBody ProductInput input) { return products.update(id, input); }
     @DeleteMapping("/products/{id}") public ResponseEntity<Void> deleteProduct(@PathVariable long id) { products.delete(id); return ResponseEntity.noContent().build(); }
@@ -62,6 +63,7 @@ public class ApiController {
     @GetMapping("/dashboard") public DashboardDto dashboard() { return dashboard.summary(); }
     @GetMapping("/orders") public List<OrderDto> orderList() { return orders.all(); }
     @PostMapping("/orders") public OrderDto createOrder(@Valid @RequestBody CreateOrderRequest request) { return orders.create(request); }
+    @PostMapping("/public/orders") public OrderDto createDemoOrder(@Valid @RequestBody CreateOrderRequest request) { return orders.createDemo(request); }
     @GetMapping("/orders/{orderNumber}") public OrderDto getOrder(@PathVariable String orderNumber) { return orders.get(orderNumber); }
     @DeleteMapping("/orders/{orderNumber}") public ResponseEntity<Void> cancelOrder(@PathVariable String orderNumber) { orders.cancel(orderNumber); return ResponseEntity.noContent().build(); }
     @GetMapping("/payments") public List<PaymentDto> paymentList() { return orders.paymentList(); }

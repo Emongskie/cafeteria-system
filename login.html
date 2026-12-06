@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#21110c"><link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/login.css"><title>Owner sign in | Kapeng Barako</title>
+</head>
+<body class="login-page">
+  <main class="login-shell">
+    <section class="login-story">
+      <a class="login-brand" href="/"><img src="/icon.svg" alt="" width="44" height="44"><span><b>Kapeng Barako</b><small>OWNER WORKSPACE</small></span></a>
+      <div class="login-copy"><span class="login-kicker"><i></i> FOR THE PEOPLE BEHIND THE POUR</span><h1>Good things<br>start <em>behind the bar.</em></h1><p>Step into your workspace to care for the menu, the orders, and the little details that make every cup feel like home.</p><span class="login-tagline">Para sa puso mong ginago.</span></div>
+      <div class="login-photo"><img src="https://images.unsplash.com/photo-1442512595331-e89e73853f31?auto=format&fit=crop&w=1400&q=85" alt="Coffee being prepared at a cafe"><div class="login-photo-shade"></div><span>FRESHLY BREWED · BATANGAS ROOTED</span></div>
+      <div class="login-footer">Kapeng Barako <span>·</span> Every cup tells a story.</div>
+    </section>
+    <section class="login-form-side">
+      <a href="/" class="back-to-shop">← Back to the shop</a>
+      <div class="login-form-card">
+        <div class="login-icon">K</div><span class="section-kicker">WELCOME BACK</span><h2>Owner sign in</h2><p class="login-subtitle">Your coffee shop is ready when you are.</p>
+        <div class="login-error" id="login-error" role="alert"></div>
+        <form id="owner-login" action="/login" method="post">
+          <input type="hidden" name="_csrf" id="csrf-token">
+          <label for="username">Username</label><input id="username" name="username" autocomplete="username" required>
+          <label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required>
+          <button class="login-submit" id="login-submit" type="submit" disabled>Sign in to workspace <span>↗</span></button>
+        </form>
+        <small class="login-footnote">Secure owner access · Kapeng Barako</small>
+      </div>
+      <div class="login-bottom-note">A calm space to keep good coffee moving.</div>
+    </section>
+  </main>
+  <script src="/login.js"></script>
+</body>
+</html>

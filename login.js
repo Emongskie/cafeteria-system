@@ -1,0 +1,11 @@
+const errorBox = document.querySelector("#login-error");
+const query = new URLSearchParams(location.search);
+if (query.has("error")) errorBox.textContent = "That username or password didn’t match. Please try again.";
+if (query.has("logout")) errorBox.textContent = "You’ve been signed out.";
+fetch("/api/csrf", { credentials: "same-origin" })
+  .then(response => { if (!response.ok) throw new Error("Could not prepare secure sign-in."); return response.json(); })
+  .then(data => {
+    document.querySelector("#csrf-token").value = data.token;
+    document.querySelector("#login-submit").disabled = false;
+  })
+  .catch(() => { errorBox.textContent = "Sign-in could not load. Refresh the page to try again."; });

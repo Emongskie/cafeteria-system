@@ -44,11 +44,20 @@ public class OrderService {
 
     @Transactional
     public OrderDto create(CreateOrderRequest request) {
+        return createOrder(request, false);
+    }
+
+    @Transactional
+    public OrderDto createDemo(CreateOrderRequest request) {
+        return createOrder(request, true);
+    }
+
+    private OrderDto createOrder(CreateOrderRequest request, boolean forceDemoPayment) {
         String method = request.paymentMethod().trim().toUpperCase(Locale.ROOT);
         if (!List.of("CASH", "GCASH", "MAYA", "CARD").contains(method)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose Cash, GCash, Maya, or Card");
         }
-        boolean demoPayment = !method.equals("CASH") && payMongo.demoMode();
+        boolean demoPayment = !method.equals("CASH") && (forceDemoPayment || payMongo.demoMode());
         if (!method.equals("CASH") && !demoPayment && !payMongo.configured()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                 "Online checkout is not configured. Set PAYMONGO_SECRET_KEY and PAYMONGO_WEBHOOK_SECRET.");
@@ -170,4 +179,3 @@ public class OrderService {
             payment == null ? null : payment.getCheckoutUrl(), items, payment != null && payment.isDemoPayment());
     }
 }
-

@@ -1,4 +1,4 @@
-const $ = (selector) => document.querySelector(selector);
+﻿const $ = (selector) => document.querySelector(selector);
 const state = { products: [], orders: [], dashboard: null, profile: null, cart: new Map(), category: 'All', paymentMethod: 'CASH', receiptOrder: null };
 const money = value => new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(Number(value || 0));
 const phtDate = (value, options = {}) => new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', ...options }).format(new Date(value));
@@ -108,6 +108,10 @@ function renderDashboard() {
   $('#sales-total').textContent = money(d.salesToday);
   $('#sales-orders').textContent = d.ordersToday;
   $('#sales-products').textContent = d.totalProducts;
+  const lowStock = state.products.filter(product => product.stockQuantity != null && product.stockQuantity <= 5);
+  $('#low-stock-items').textContent = lowStock.length;
+  $('#completed-orders').textContent = state.orders.filter(order => order.status === 'COMPLETED').length;
+  $('#voided-orders').textContent = state.orders.filter(order => order.status === 'CANCELLED').length;
   $('#order-count').textContent = state.orders.filter(o => o.paymentStatus === 'PAID').length;
   const points = d.salesOverview || [];
   const max = Math.max(1, ...points.map(p => Number(p.total)));
@@ -117,6 +121,9 @@ function renderDashboard() {
   $('#payment-breakdown').innerHTML = Object.entries(methods).map(([key,value]) => '<div class="method-row"><span><i class="method-dot dot-' + key.toLowerCase() + '"></i>' + (labels[key] || escapeHtml(key)) + '</span><b>' + money(value) + '</b></div>').join('');
   const recent = d.recentOrders || [];
   $('#recent-list').innerHTML = recent.length ? recent.slice(0,6).map(o => '<div class="recent-entry"><span class="recent-icon">☕</span><span><b>' + escapeHtml(o.customerName || 'Walk-in') + '</b><small>' + escapeHtml(o.orderNumber) + ' · ' + phtDate(o.createdAt,{hour:'numeric',minute:'2-digit'}) + '</small></span>' + statusBadge(o.paymentStatus) + '<b>' + money(o.total) + '</b></div>').join('') : '<div class="empty-inline">Your first paid order will appear here.</div>';
+  const queue = [...state.orders].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)).slice(0,5);
+  $('#queue-list').innerHTML = queue.length ? queue.map(order => '<div class="queue-entry"><span class="queue-mark">☕</span><span><b>' + escapeHtml(order.customerName || 'Walk-in') + '</b><small>' + escapeHtml(order.orderNumber) + ' · ' + phtDate(order.createdAt,{hour:'numeric',minute:'2-digit'}) + '</small></span>' + statusBadge(order.status) + '<b>' + money(order.total) + '</b></div>').join('') : '<div class="empty-inline">Orders will appear here as they come in.</div>';
+  $('#stock-list').innerHTML = lowStock.length ? lowStock.slice(0,5).map(product => '<div class="stock-entry"><span class="stock-mark">▦</span><span><b>' + escapeHtml(product.name) + '</b><small>' + escapeHtml(product.category) + '</small></span><span class="stock-quantity' + (product.stockQuantity <= 2 ? ' critical' : '') + '">' + product.stockQuantity + ' left</span></div>').join('') : '<div class="empty-inline">Everything is stocked up.</div>';
   const activity = d.recentActivities || [];
   $('#activity-list').innerHTML = activity.length ? activity.slice(0,5).map(item => '<div class="activity-entry"><span class="activity-dot"></span><span><b>' + escapeHtml(item.message) + '</b><small>' + phtDate(item.occurredAt,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) + '</small></span></div>').join('') : '<div class="empty-inline">No recent changes.</div>';
 }
@@ -270,7 +277,19 @@ $('#print-receipt').addEventListener('click',()=>{if(state.receiptOrder)window.o
 $('#product-grid').addEventListener('keydown',event=>{if((event.key==='Enter'||event.key===' ')&&event.target.matches('.product-card')){event.preventDefault();addToCart(event.target.dataset.id);}});
 document.addEventListener('keydown',event=>{if(event.key==='/'&&!['INPUT','TEXTAREA'].includes(document.activeElement.tagName)){event.preventDefault();switchView('menu');$('#search').focus();}});
 setHeaderDate();setInterval(setHeaderDate,30000);
+const themeKey = 'kapeng-owner-theme';
+const themeButton = $('#theme-toggle');
+const savedTheme = localStorage.getItem(themeKey) || 'dark';
+document.documentElement.dataset.theme = savedTheme;
+themeButton.textContent = savedTheme === 'dark' ? '☼' : '☾';
+themeButton.setAttribute('aria-label', savedTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
+themeButton.addEventListener('click', () => {
+  const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = theme;
+  localStorage.setItem(themeKey, theme);
+  themeButton.textContent = theme === 'dark' ? '☼' : '☾';
+  themeButton.setAttribute('aria-label', theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
+});
 loadAll().then(handlePaymentReturn);
 if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(()=>{});
-
 

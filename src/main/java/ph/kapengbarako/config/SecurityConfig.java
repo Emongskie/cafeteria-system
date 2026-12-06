@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -47,10 +48,12 @@ public class SecurityConfig {
                 .ignoringRequestMatchers("/api/webhooks/**"))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/login", "/login/**").permitAll()
-                .requestMatchers("/", "/index.html", "/app.js", "/app.css", "/sw.js", "/icon.svg", "/manifest.webmanifest", "/favicon.ico").permitAll()
+                .requestMatchers("/", "/index.html", "/app.js", "/app.css", "/sw.js", "/icon.svg", "/manifest.webmanifest", "/favicon.ico", "/login.html", "/login.css", "/login.js", "/shop.css", "/shop.js").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/public/products", "/api/csrf").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/public/orders").permitAll()
                 .requestMatchers("/api/webhooks/**", "/error", "/healthz").permitAll()
                 .anyRequest().authenticated())
-            .formLogin(form -> form.permitAll().defaultSuccessUrl("/", true))
+            .formLogin(form -> form.loginPage("/login").loginProcessingUrl("/login").permitAll().defaultSuccessUrl("/owner.html", true))
             .logout(logout -> logout.logoutSuccessUrl("/login?logout"))
             .exceptionHandling(exceptions -> exceptions
                 .defaultAuthenticationEntryPointFor(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
@@ -77,4 +80,3 @@ public class SecurityConfig {
         }
     }
 }
-
