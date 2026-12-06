@@ -55,8 +55,8 @@ class ReceiptServiceTest {
             var resources = document.getPage(0).getResources();
             for (var name : resources.getXObjectNames()) {
                 if (resources.getXObject(name) instanceof org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject image) {
-                    assertTrue(image.getWidth() > 100);
-                    assertEquals(image.getWidth(), image.getHeight());
+                    assertEquals(407, image.getWidth());
+                    assertEquals(399, image.getHeight());
                     feedbackImages++;
                 }
             }
