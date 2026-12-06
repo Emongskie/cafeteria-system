@@ -9,7 +9,7 @@ function animateStat(el,value,format=String){
   if(from===target){el.textContent=format(target);return;}
   if(window.matchMedia("(prefers-reduced-motion: reduce)").matches){el.textContent=format(target);return;}
   cancelAnimationFrame(el._counterFrame);const start=performance.now(),duration=620;
-  const tick=now=>{const progress=Math.min(1,(now-start)/duration),eased=1-Math.pow(1-progress,3);el.textContent=format(Math.round(from+(target-from)*eased));if(progress<1)el._counterFrame=requestAnimationFrame(tick);};
+  const tick=now=>{const progress=Math.min(1,(now-start)/duration),eased=1-Math.pow(1-progress,3);el.textContent=format(Math.round(from+(target-from)*eased));if(progress<1)el._counterFrame=requestAnimationFrame(tick);else{el.textContent=format(target);el.dataset.animatedValue=String(target);}};
   el._counterFrame=requestAnimationFrame(tick);
 }
 let redirecting = false;
@@ -68,10 +68,13 @@ function sortedInventoryAlerts(){return inventoryItems().filter(item=>item.quant
 function renderOverview() {
   const paidCompleted=state.orders.filter(o=>o.paymentStatus==="PAID"&&o.status==="COMPLETED");
   const pending=state.orders.filter(o=>["PENDING_PAYMENT","PENDING"].includes(o.status));
+  const active=state.orders.filter(o=>!["COMPLETED","CANCELLED"].includes(o.status));
+  const completed=state.orders.filter(o=>o.status==="COMPLETED");
   const low=sortedInventoryAlerts();
+  const lowProducts=low.filter(item=>item.kind==="product");
   const sales=paidCompleted.filter(o=>new Date(o.createdAt).toLocaleDateString("en-CA",{timeZone:"Asia/Manila"})===todayPht()).reduce((s,o)=>s+Number(o.total),0);
-  animateStat($("#sales-total"),Math.round(sales*100),value=>money(value/100)); animateStat($("#pending-orders"),pending.length);
-  animateStat($("#low-stock-items"),low.length); animateStat($("#completed-orders"),paidCompleted.length);
+  animateStat($("#sales-total"),Math.round(sales*100),value=>money(value/100)); animateStat($("#pending-orders"),active.length);
+  animateStat($("#low-stock-items"),lowProducts.length); animateStat($("#completed-orders"),completed.length);
   $("#incoming-count").textContent=pending.length;
   const queueOrders=state.orders.filter(o=>!["COMPLETED","CANCELLED"].includes(o.status)).slice(0,6);
   $("#queue-list").innerHTML=queueOrders.length?queueOrders.map(o=>{
@@ -111,9 +114,9 @@ function renderOrders() {
     if(state.orderFilter==="CONFIRMED")return ["CONFIRMED","PREPARING","READY"].includes(o.status);
     return o.status===state.orderFilter;
   });
-  const closed=state.orders.filter(o=>["COMPLETED","CANCELLED"].includes(o.status));
+  const completed=state.orders.filter(o=>o.status==="COMPLETED");
   $("#orders-list").innerHTML=matching.length?matching.map(orderRow).join(""):'<div class="order-empty">No orders match this filter.</div>';
-  $("#history-list").innerHTML=closed.length?closed.map(orderRow).join(""):'<div class="order-empty">Completed and cancelled orders will remain here.</div>';
+  $("#history-list").innerHTML=completed.length?completed.map(orderRow).join(""):'<div class="order-empty">Completed orders will appear here.</div>';
 }
 function renderProducts() {
   $("#products-list").innerHTML=state.products.length?state.products.map(p=>'<div class="product-entry"><span><b>'+escapeHtml(p.name)+'</b><small>'+escapeHtml(p.description||"")+'</small></span><span>'+escapeHtml(p.category)+'</span><b>'+money(p.price)+'</b><span>'+escapeHtml((p.sizes||["Regular"]).join(", "))+'</span><span>'+(p.stockQuantity==null?"Unlimited":p.stockQuantity)+'</span><span>'+badge(p.available?"Available":"Unavailable")+' <button class="table-action" data-edit-product="'+p.id+'">Edit</button><button class="table-action danger" data-delete-product="'+p.id+'">Delete</button></span></div>').join(""):'<div class="order-empty">Add your first product to publish the menu.</div>';
@@ -342,7 +345,8 @@ $("#settings-form").addEventListener("submit",async event=>{
   try{state.settings=await api("/settings",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({shopName:$("#shop-name-setting").value.trim(),location:$("#business-location-setting").value.trim(),telephone:$("#business-telephone-setting").value.trim(),mobile:$("#business-mobile-setting").value.trim(),businessDays:$("#business-days-setting").value.trim(),businessHours:$("#business-hours-setting").value.trim(),lowStockNotifications:$("#notify-low-stock").checked,outOfStockNotifications:$("#notify-out-of-stock").checked,newOrderNotifications:$("#notify-new-orders").checked,paymentNotifications:$("#notify-payments").checked})});state.profile=await api("/profile",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:state.profile.name,tagline:state.profile.tagline,location:state.settings.location})});renderProfile();toast("Shop settings saved.");}catch(e){toast(e.message);}finally{button.disabled=false;}
 });
 $("#export-orders").addEventListener("click",()=>{
-  const rows=[["Order","Customer","Phone","Products","Payment","Payment status","Order status","Total PHP","Created PHT"],...state.orders.map(o=>[o.orderNumber,o.customerName,o.contactNumber,itemSummary(o),methodName(o.paymentMethod),o.paymentStatus,o.status,o.total,dateTime(o.createdAt)])];
+  const completed=state.orders.filter(o=>o.status==="COMPLETED");
+  const rows=[["Order","Customer","Phone","Products","Payment","Payment status","Order status","Total PHP","Created PHT"],...completed.map(o=>[o.orderNumber,o.customerName,o.contactNumber,itemSummary(o),methodName(o.paymentMethod),o.paymentStatus,o.status,o.total,dateTime(o.createdAt)])];
   const csv=rows.map(row=>row.map(x=>'"'+String(x??"").replaceAll('"','""')+'"').join(",")).join("\r\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="kapeng-barako-orders.csv";a.click();URL.revokeObjectURL(a.href);
 });
 $("#theme-toggle").addEventListener("click",()=>{const next=document.documentElement.dataset.theme==="dark"?"light":"dark";document.documentElement.dataset.theme=next;localStorage.setItem("kapeng-owner-theme",next);});

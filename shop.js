@@ -190,43 +190,66 @@ async function showOrderConfirmation(orderNumber) {
 fetch("/api/public/business").then(r=>r.ok?r.json():null).then(business=>{if(business){$("#business-name").textContent=business.name;$("#business-owner").textContent=business.ownerName;$("#business-location").textContent=business.location;$("#business-days").textContent=business.businessDays;$("#business-hours").textContent=business.businessHours;$("#business-telephone b").textContent=business.telephone;$("#business-mobile b").textContent=business.mobile;$("#business-telephone").href="tel:"+business.telephone.replace(/[^\d+]/g,"");$("#business-mobile").href="tel:"+business.mobile.replace(/[^\d+]/g,"");}}).catch(()=>{});
 const heroWrap=$(".hero-image-wrap"),heroImage=$(".hero-image"),heroVideo=$("#hero-video"),heroCommercial=$("#hero-commercial-video"),heroLoading=$("#hero-video-loading");
 const heroSlides=[{caption:"BREWED IN ANTIPOLO",video:null},{caption:"A FRESHLY POURED CUP",video:heroVideo,src:"/coffee-pour.mp4"},{caption:"KAPENG BARAKO · PARA SA PUSO",video:heroCommercial,src:"/coffee-commercial.mp4"}];
-let activeHeroSlide=0;
+const heroPlayButton=$("#hero-video-play"),HERO_IMAGE_DURATION=10000;
+let activeHeroSlide=0,heroTimer=null,heroDeadline=0,heroRemaining=HERO_IMAGE_DURATION;
+function clearHeroTimer(){if(heroTimer!==null){clearTimeout(heroTimer);heroTimer=null;}heroDeadline=0;}
+function scheduleHeroAdvance(delay=HERO_IMAGE_DURATION){
+  clearHeroTimer();heroRemaining=Math.max(0,delay);if(document.hidden)return;
+  heroDeadline=Date.now()+heroRemaining;heroTimer=setTimeout(()=>{heroTimer=null;heroRemaining=HERO_IMAGE_DURATION;updateHeroSlide(activeHeroSlide+1);},heroRemaining);
+}
+function showHeroPlayControl(){heroLoading.classList.remove("visible");heroPlayButton.hidden=false;}
+function playHeroVideo(video,{resume=false}={}){
+  if(video!==heroSlides[activeHeroSlide].video||document.hidden)return;
+  video.muted=true;video.loop=false;heroPlayButton.hidden=true;
+  if(!video.getAttribute("src")){video.src=heroSlides[activeHeroSlide].src;video.load();}
+  if(!resume){try{video.currentTime=0;}catch{}}
+  heroLoading.classList.add("visible");
+  video.play().then(()=>{if(video===heroSlides[activeHeroSlide].video)heroPlayButton.hidden=true;}).catch(()=>{if(video===heroSlides[activeHeroSlide].video)showHeroPlayControl();});
+}
 function updateHeroSlide(index){
+  clearHeroTimer();
   activeHeroSlide=(index+heroSlides.length)%heroSlides.length;
   const slide=heroSlides[activeHeroSlide];
   heroWrap.dataset.slide=String(activeHeroSlide);
   heroWrap.classList.toggle("is-video-active",activeHeroSlide!==0);
   heroImage.setAttribute("aria-hidden",String(activeHeroSlide!==0));
-  [heroVideo,heroCommercial].forEach(video=>video.classList.toggle("is-active",video===slide.video));
+  [heroVideo,heroCommercial].forEach(video=>{
+    const selected=video===slide.video;video.classList.toggle("is-active",selected);
+    if(!selected){video.pause();try{video.currentTime=0;}catch{}}
+  });
   document.querySelectorAll("[data-hero-slide]").forEach(dot=>{
     const selected=Number(dot.dataset.heroSlide)===activeHeroSlide;
     if(selected)dot.setAttribute("aria-current","step");else dot.removeAttribute("aria-current");
   });
   $("#hero-slide-number").textContent=String(activeHeroSlide+1).padStart(2,"0")+" / 03";
   $("#hero-slide-caption").textContent=slide.caption;
-  [heroVideo,heroCommercial].forEach(video=>{
-    if(video!==slide.video){video.pause();try{video.currentTime=0;}catch{}}
-  });
-  heroLoading.classList.remove("visible");
-  if(!slide.video)return;
-  slide.video.muted=true;slide.video.loop=false;try{slide.video.currentTime=0;}catch{}
-  if(!slide.video.getAttribute("src")){slide.video.src=slide.src;slide.video.load();}
-  heroLoading.classList.add("visible");
-  slide.video.play().catch(()=>{
-    if(slide.video===heroSlides[activeHeroSlide].video){
-      updateHeroSlide(0);toast("The coffee film could not play. The original photo is still here.");
-    }
-  });
+  heroLoading.classList.remove("visible");heroPlayButton.hidden=true;
+  if(!slide.video){heroRemaining=HERO_IMAGE_DURATION;scheduleHeroAdvance(heroRemaining);return;}
+  if(document.hidden)return;
+  playHeroVideo(slide.video);
 }
 function showHeroVideoError(video){
-  if(video===heroSlides[activeHeroSlide].video){heroLoading.classList.remove("visible");updateHeroSlide(0);toast("The coffee film could not load. The original photo is still here.");}
+  if(video!==heroSlides[activeHeroSlide].video)return;
+  heroLoading.classList.remove("visible");heroPlayButton.hidden=true;toast("This coffee film could not load. The slideshow will continue.");updateHeroSlide(0);
 }
 [heroVideo,heroCommercial].forEach(video=>{
   video.addEventListener("loadeddata",()=>{if(video===heroSlides[activeHeroSlide].video)heroLoading.classList.remove("visible");});
   video.addEventListener("waiting",()=>{if(video===heroSlides[activeHeroSlide].video)heroLoading.classList.add("visible");});
-  video.addEventListener("playing",()=>{if(video===heroSlides[activeHeroSlide].video)heroLoading.classList.remove("visible");});
+  video.addEventListener("playing",()=>{if(video===heroSlides[activeHeroSlide].video){heroLoading.classList.remove("visible");heroPlayButton.hidden=true;}});
+  video.addEventListener("ended",()=>{if(video===heroSlides[activeHeroSlide].video)updateHeroSlide(activeHeroSlide+1);});
   video.addEventListener("error",()=>showHeroVideoError(video));
+});
+heroPlayButton.addEventListener("click",()=>{const video=heroSlides[activeHeroSlide].video;if(video)playHeroVideo(video,{resume:true});});
+document.addEventListener("visibilitychange",()=>{
+  const video=heroSlides[activeHeroSlide].video;
+  if(document.hidden){
+    if(heroTimer!==null){heroRemaining=Math.max(0,heroDeadline-Date.now());clearHeroTimer();}
+    video?.pause();heroLoading.classList.remove("visible");
+  }else if(!video){scheduleHeroAdvance(heroRemaining||HERO_IMAGE_DURATION);}
+  else if(!video.ended)playHeroVideo(video,{resume:true});
+  else updateHeroSlide(activeHeroSlide+1);
 });
 $("#hero-slide-previous").addEventListener("click",()=>updateHeroSlide(activeHeroSlide-1));
 $("#hero-slide-next").addEventListener("click",()=>updateHeroSlide(activeHeroSlide+1));
 document.querySelectorAll("[data-hero-slide]").forEach(dot=>dot.addEventListener("click",()=>updateHeroSlide(Number(dot.dataset.heroSlide))));
+scheduleHeroAdvance(HERO_IMAGE_DURATION);

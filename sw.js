@@ -1,4 +1,4 @@
-const CACHE='kapeng-barako-v15';
+const CACHE='kapeng-barako-v16';
 const FILES=['./','./index.html','./shop.css','./shop.js','./login.html','./login.css','./login.js','./manifest.webmanifest','./icon.svg','./feedback-qr.png'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));

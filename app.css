@@ -202,3 +202,16 @@ html[data-theme='dark'] .chart-grid,html[data-theme='dark'] .inventory-health>di
 @media(max-width:1100px){.owner-content .stats-row{grid-template-columns:repeat(2,minmax(0,1fr))}.analytics-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.analytics-toolbar{align-items:stretch;flex-direction:column}.analytics-toolbar .report-filter{flex-wrap:wrap}.analytics-lower-grid{grid-template-columns:1fr}.sales-chart,.sales-chart svg{min-height:220px;height:220px}.analytics-stats .stat-card{height:76px}}
 @media(prefers-reduced-motion:reduce){.owner-content .view:not(.hidden){animation:none}.owner-content .stat-card,.owner-content .dashboard-card,.owner-content .orders-card,.owner-content .nav-link{transition:none}.chart-line,.chart-dot{animation:none;stroke-dashoffset:0}}
+
+/* Keep overview values readable and inside their cards at every width. */
+#overview-view .stats-row{grid-template-columns:repeat(4,minmax(0,1fr));align-items:stretch;gap:14px}
+#overview-view .stat-card{display:grid;grid-template-columns:40px minmax(0,1fr);align-items:center;gap:12px;width:100%;height:auto;min-height:112px;padding:16px;overflow:visible}
+#overview-view .stat-card>div{display:flex;min-width:0;flex-direction:column;align-items:flex-start;justify-content:center;gap:8px}
+#overview-view .stat-card .stat-icon{width:40px;height:40px;align-self:center;flex:none}
+#overview-view .stat-card small{font-size:10px;line-height:1.35;color:#75685c;white-space:normal}
+#overview-view .stat-card b{display:block;max-width:100%;margin:0;color:#302217;font-size:clamp(16px,1.75vw,25px);font-weight:800;line-height:1.2;letter-spacing:-.25px;white-space:normal;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;opacity:1;visibility:visible}
+html[data-theme="dark"] #overview-view .stat-card small{color:var(--owner-muted)}
+html[data-theme="dark"] #overview-view .stat-card b{color:var(--owner-ink)}
+@media(max-width:1100px){#overview-view .stats-row{grid-template-columns:repeat(2,minmax(0,1fr))}#overview-view .stat-card b{font-size:clamp(18px,2.4vw,24px)}}
+@media(max-width:520px){#overview-view .stats-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}#overview-view .stat-card{grid-template-columns:1fr;justify-items:start;align-content:start;min-height:125px;padding:13px}#overview-view .stat-card>div{gap:6px}#overview-view .stat-card .stat-icon{width:32px;height:32px;font-size:15px}#overview-view .stat-card small{font-size:9px}#overview-view .stat-card b{font-size:clamp(17px,5vw,22px)}}
+@media(max-width:360px){#overview-view .stats-row{grid-template-columns:minmax(0,1fr)}}
