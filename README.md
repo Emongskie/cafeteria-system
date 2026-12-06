@@ -91,3 +91,7 @@ Payment rows are created with each order. Simulated online statuses are selected
 - Render's free service can sleep and has no persistent disk. Neon data quotas, database wake-up delay, and backups need owner monitoring.
 
 
+
+## Homepage coffee video credit
+
+The homepage's second hero slide uses Mixkit stock video clip 43941, `Pouring coffee in a cup`, downloaded in 720p. The clip is used as an integrated website hero asset under the Mixkit Stock Video Free License: https://mixkit.co/free-stock-video/pouring-coffee-in-a-cup-43941/ (license: https://mixkit.co/license/).

@@ -4,6 +4,14 @@ const money = value => new Intl.NumberFormat("en-PH", { style:"currency", curren
 const dateTime = value => value ? new Intl.DateTimeFormat("en-PH", { dateStyle:"medium", timeStyle:"short", timeZone:"Asia/Manila" }).format(new Date(value)) + " PHT" : "—";
 const todayPht = () => new Intl.DateTimeFormat("en-CA", { timeZone:"Asia/Manila", year:"numeric", month:"2-digit", day:"2-digit" }).format(new Date());
 const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+function animateStat(el,value,format=String){
+  const target=Math.round(Number(value)||0),from=Number(el.dataset.animatedValue??target);el.dataset.animatedValue=String(target);
+  if(from===target){el.textContent=format(target);return;}
+  if(window.matchMedia("(prefers-reduced-motion: reduce)").matches){el.textContent=format(target);return;}
+  cancelAnimationFrame(el._counterFrame);const start=performance.now(),duration=620;
+  const tick=now=>{const progress=Math.min(1,(now-start)/duration),eased=1-Math.pow(1-progress,3);el.textContent=format(Math.round(from+(target-from)*eased));if(progress<1)el._counterFrame=requestAnimationFrame(tick);};
+  el._counterFrame=requestAnimationFrame(tick);
+}
 let redirecting = false;
 async function api(path, options = {}) {
   const method = (options.method || "GET").toUpperCase();
@@ -54,8 +62,8 @@ function renderOverview() {
   const pending=state.orders.filter(o=>["PENDING_PAYMENT","PENDING"].includes(o.status));
   const low=sortedInventoryAlerts();
   const sales=paidCompleted.filter(o=>new Date(o.createdAt).toLocaleDateString("en-CA",{timeZone:"Asia/Manila"})===todayPht()).reduce((s,o)=>s+Number(o.total),0);
-  $("#sales-total").textContent=money(sales); $("#pending-orders").textContent=pending.length;
-  $("#low-stock-items").textContent=low.length; $("#completed-orders").textContent=paidCompleted.length;
+  animateStat($("#sales-total"),Math.round(sales*100),value=>money(value/100)); animateStat($("#pending-orders"),pending.length);
+  animateStat($("#low-stock-items"),low.length); animateStat($("#completed-orders"),paidCompleted.length);
   $("#incoming-count").textContent=pending.length;
   const queueOrders=state.orders.filter(o=>!["COMPLETED","CANCELLED"].includes(o.status)).slice(0,6);
   $("#queue-list").innerHTML=queueOrders.length?queueOrders.map(o=>{
@@ -145,7 +153,7 @@ async function loadEverything({announce=false}={}) {
     }
     state.products=products;state.orders=orders;state.profile=profile;state.dashboard=dashboard;state.payments=payments;state.supplies=supplies;state.customers=customers;state.settings=settings;
     state.knownOrders=new Set(orders.map(o=>o.orderNumber));state.knownPayments=nextPayments;state.knownInventoryAlerts=nextAlerts;state.initialOrdersLoaded=true;
-    renderProfile();renderOverview();renderOrders();renderProducts();renderSupplies();renderCustomers();
+    renderProfile();renderOverview();renderOrders();renderProducts();renderSupplies();renderCustomers();renderAnalytics();
   } catch(error) { toast(error.message); }
 }
 function openOrder(orderNumber) {
@@ -184,8 +192,54 @@ async function updateOrderStatus(orderNumber,status,reason) {
 async function runReport() {
   const from=$("#report-from").value,to=$("#report-to").value;
   const report=await api("/sales-report?from="+encodeURIComponent(from)+"&to="+encodeURIComponent(to));
-  $("#report-total").textContent=money(report.totalSales);$("#report-count").textContent=report.completedOrders;
-  $("#report-methods").innerHTML=Object.entries(report.paymentBreakdown).map(([method,amount])=>'<div class="method-row"><span>'+methodName(method)+'</span><b>'+money(amount)+'</b></div>').join("");
+  animateStat($("#report-total"),Math.round(Number(report.totalSales||0)*100),value=>money(value/100));animateStat($("#report-count"),report.completedOrders);
+  const methods=Object.entries(report.paymentBreakdown||{});
+  $("#report-methods").innerHTML=methods.length?methods.map(([method,amount])=>'<div class="method-row"><span>'+methodName(method)+'</span><b>'+money(amount)+'</b></div>').join(""):'<div class="analytics-empty compact">No verified payments in this date range.</div>';
+  renderAnalytics();
+}
+function salesBucketDate(value){
+  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Manila",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(value));
+  const get=type=>Number(parts.find(part=>part.type===type)?.value||0);return new Date(Date.UTC(get("year"),get("month")-1,get("day")));
+}
+function renderSalesChart(){
+  const mode=document.querySelector("[data-analytics-period].active")?.dataset.analyticsPeriod||"day";
+  const count=mode==="day"?14:mode==="week"?8:12,now=salesBucketDate(Date.now()),keys=[],labels=[];
+  if(mode==="day"){
+    const start=new Date(now);start.setUTCDate(start.getUTCDate()-(count-1));
+    for(let i=0;i<count;i++){const date=new Date(start);date.setUTCDate(start.getUTCDate()+i);keys.push(date.toISOString().slice(0,10));labels.push(new Intl.DateTimeFormat("en-PH",{month:"short",day:"numeric",timeZone:"UTC"}).format(date));}
+  }else if(mode==="week"){
+    const mondayOffset=(now.getUTCDay()+6)%7;now.setUTCDate(now.getUTCDate()-mondayOffset-7*(count-1));
+    for(let i=0;i<count;i++){const date=new Date(now);date.setUTCDate(now.getUTCDate()+i*7);keys.push(date.toISOString().slice(0,10));labels.push(new Intl.DateTimeFormat("en-PH",{month:"short",day:"numeric",timeZone:"UTC"}).format(date));}
+  }else{
+    const startMonth=Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-(count-1),1);for(let i=0;i<count;i++){const date=new Date(startMonth);date.setUTCMonth(date.getUTCMonth()+i);keys.push(date.toISOString().slice(0,7));labels.push(new Intl.DateTimeFormat("en-PH",{month:"short",timeZone:"UTC"}).format(date));}
+  }
+  const values=keys.map(()=>0),positions=new Map(keys.map((key,index)=>[key,index]));
+  state.orders.filter(order=>order.paymentStatus==="PAID"&&order.status==="COMPLETED").forEach(order=>{
+    const date=salesBucketDate(order.createdAt);let key;
+    if(mode==="month")key=date.toISOString().slice(0,7);
+    else if(mode==="week"){date.setUTCDate(date.getUTCDate()-((date.getUTCDay()+6)%7));key=date.toISOString().slice(0,10);}
+    else key=date.toISOString().slice(0,10);
+    const index=positions.get(key);if(index!=null)values[index]+=Number(order.total)||0;
+  });
+  const total=values.reduce((sum,value)=>sum+value,0),chart=$("#sales-chart"),signature=mode+":"+values.join(",");$("#analytics-period-label").textContent=(mode==="day"?"Daily sales · last 14 days":mode==="week"?"Weekly sales · last 8 weeks":"Monthly sales · last 12 months");
+  if(chart.dataset.signature===signature)return;chart.dataset.signature=signature;
+  if(!total){chart.innerHTML='<div class="analytics-empty">No paid and completed sales are recorded for this period yet.</div>';return;}
+  const width=840,height=270,pad={top:16,right:16,bottom:42,left:70},plotW=width-pad.left-pad.right,plotH=height-pad.top-pad.bottom,max=Math.max(1,...values)*1.12;
+  const points=values.map((value,index)=>({x:pad.left+(plotW*index/(values.length-1)),y:pad.top+plotH-(value/max)*plotH}));
+  const path=points.map((point,index)=>(index?"L":"M")+point.x.toFixed(1)+" "+point.y.toFixed(1)).join(" "),area=path+" L "+points.at(-1).x+" "+(pad.top+plotH)+" L "+points[0].x+" "+(pad.top+plotH)+" Z";
+  const ticks=[0,.5,1].map(fraction=>{const y=pad.top+plotH*(1-fraction),amount=max*fraction;return '<line class="chart-grid" x1="'+pad.left+'" x2="'+(width-pad.right)+'" y1="'+y+'" y2="'+y+'"/><text class="chart-y-label" x="'+(pad.left-10)+'" y="'+(y+4)+'" text-anchor="end">'+escapeHtml(money(amount).replace("PHP","₱"))+'</text>';}).join("");
+  const labelEvery=mode==="day"?2:1,axisLabels=points.map((point,index)=>index%labelEvery===0||index===points.length-1?'<text class="chart-x-label" x="'+point.x+'" y="'+(height-12)+'" text-anchor="middle">'+escapeHtml(labels[index])+'</text>':"").join("");
+  const dots=points.map((point,index)=>'<circle class="chart-dot" cx="'+point.x+'" cy="'+point.y+'" r="3.8"><title>'+escapeHtml(labels[index])+': '+escapeHtml(money(values[index]))+'</title></circle>').join("");
+  chart.innerHTML='<svg viewBox="0 0 '+width+' '+height+'" preserveAspectRatio="none" role="img" aria-label="Actual paid and completed sales trend">'+ticks+'<path class="chart-area" d="'+area+'"/><path class="chart-line" d="'+path+'" pathLength="1"/>'+dots+axisLabels+'</svg>';
+}
+function renderAnalytics(){
+  renderSalesChart();
+  const paid=state.orders.filter(order=>order.paymentStatus==="PAID"&&order.status==="COMPLETED"),activeContacts=new Set(paid.map(order=>String(order.contactNumber||order.customerName||"").trim().toLowerCase()).filter(Boolean));
+  animateStat($("#analytics-customers"),activeContacts.size);
+  const top=new Map();paid.forEach(order=>(order.items||[]).forEach(item=>top.set(item.name,(top.get(item.name)||0)+Number(item.quantity||0))));
+  const best=[...top.entries()].sort((a,b)=>b[1]-a[1])[0];$("#analytics-bestseller").textContent=best?best[0]+" · "+best[1]:"—";
+  const stock=inventoryItems(),tracked=stock.filter(item=>item.kind==="product"),supplies=stock.filter(item=>item.kind==="supply"),noStock=stock.filter(item=>item.quantity===0).length,lowStock=stock.filter(item=>item.quantity>0&&item.quantity<=item.reorder).length,inStock=stock.length-noStock-lowStock;
+  $("#analytics-inventory").innerHTML=stock.length?'<div class="inventory-health"><div><span class="health-dot available"></span><span>In stock</span><b>'+inStock+'</b></div><div><span class="health-dot warning"></span><span>Low stock</span><b>'+lowStock+'</b></div><div><span class="health-dot danger"></span><span>No stock</span><b>'+noStock+'</b></div><small>'+tracked.length+' tracked products · '+supplies.length+' supplies</small></div>':'<div class="analytics-empty compact">No inventory records are available.</div>';
 }
 let confirmationResolver=null;
 function confirmAction(title,message,acceptLabel="Confirm",danger=false){
@@ -227,6 +281,7 @@ document.addEventListener("click",async event=>{
   const cash=event.target.closest("[data-confirm-cash]");
   if(cash){try{await api("/orders/"+encodeURIComponent(cash.dataset.confirmCash)+"/payment/confirm",{method:"POST"});$("#order-dialog").close();await loadEverything();toast("Cash payment marked Paid.");}catch(e){toast(e.message);}return;}
   const nav=event.target.closest("[data-view]");if(nav){setView(nav.dataset.view);return;}
+  const analyticsPeriod=event.target.closest("[data-analytics-period]");if(analyticsPeriod){document.querySelectorAll("[data-analytics-period]").forEach(button=>button.classList.toggle("active",button===analyticsPeriod));renderSalesChart();return;}
   const jump=event.target.closest("[data-jump]");if(jump){setView(jump.dataset.jump);return;}
   const detail=event.target.closest("[data-order-detail]");if(detail){openOrder(detail.dataset.orderDetail);return;}
   const orderDelete=event.target.closest("[data-delete-order]");if(orderDelete){const orderNumber=orderDelete.dataset.deleteOrder;if(!await confirmAction("Delete this order?","Are you sure you want to delete this order? This action cannot be undone. Deleting it also removes its associated payment record and generated receipt.","Delete Order",true))return;orderDelete.disabled=true;try{await api("/orders/"+encodeURIComponent(orderNumber),{method:"DELETE"});$("#order-dialog").close();await loadEverything();toast("Order and associated records deleted.");}catch(error){orderDelete.disabled=false;toast(error.message);}return;}
