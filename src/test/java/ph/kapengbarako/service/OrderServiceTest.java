@@ -129,5 +129,25 @@ class OrderServiceTest {
         assertEquals(409, org.junit.jupiter.api.Assertions.assertThrows(ResponseStatusException.class,
             () -> service.confirmCashPayment(online.orderNumber())).getStatusCode().value());
     }
+
+    @Test void orderArrivedCompletesPaidOrderAndCannotBeRepeated() {
+        stubPersistence();
+        var created = service.create(request("GCASH"));
+        ArgumentCaptor<ShopOrder> orderCaptor = ArgumentCaptor.forClass(ShopOrder.class);
+        ArgumentCaptor<PaymentRecord> paymentCaptor = ArgumentCaptor.forClass(PaymentRecord.class);
+        verify(orders).saveAndFlush(orderCaptor.capture());
+        verify(payments).save(paymentCaptor.capture());
+        ShopOrder savedOrder = orderCaptor.getValue();
+        PaymentRecord savedPayment = paymentCaptor.getValue();
+        when(orders.findByOrderNumber(created.orderNumber())).thenReturn(Optional.of(savedOrder));
+        when(payments.findByOrder_OrderNumber(created.orderNumber())).thenReturn(Optional.of(savedPayment));
+
+        var completed = service.updateStatus(created.orderNumber(), "COMPLETED", null);
+
+        assertEquals("COMPLETED", completed.status());
+        assertEquals("COMPLETED", savedOrder.getStatus());
+        assertEquals(409, org.junit.jupiter.api.Assertions.assertThrows(ResponseStatusException.class,
+            () -> service.updateStatus(created.orderNumber(), "COMPLETED", null)).getStatusCode().value());
+    }
 }
 

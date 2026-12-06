@@ -21,7 +21,7 @@
     </a>
     <button class="menu-toggle" id="menu-toggle" aria-label="Open navigation" aria-expanded="false">☰</button>
     <nav class="shop-nav" id="shop-nav" aria-label="Main navigation">
-      <a href="#home">Home</a><a href="#menu">Menu</a><a href="#coffee">Coffee</a><a href="#tea">Tea</a><a href="#treats">Treats</a><a href="#about">About us</a><a href="#contact">Contact</a>
+      <a href="#home">Home</a><a href="#menu">Menu</a><a href="#about">About us</a><a href="#contact">Contact</a>
     </nav>
     <div class="header-actions"><button class="cart-open" id="cart-open" aria-label="Open shopping cart">Bag <span id="cart-count">0</span></button><a class="owner-link" href="/login">Owner sign in</a></div>
   </header>
@@ -96,7 +96,7 @@
     </form>
   </dialog>
   <dialog class="payment-confirm-dialog" id="payment-confirm-dialog"><form method="dialog"><button class="dialog-close" type="button" id="payment-confirm-close" aria-label="Close">×</button><span class="section-kicker">CHECKOUT CONFIRMATION</span><h2 id="payment-confirm-title">Confirm payment</h2><p id="payment-confirm-description"></p><button class="button button-dark" type="button" id="payment-confirm-submit">Confirm and place order <span>↗</span></button></form></dialog>
-  <dialog class="success-dialog" id="success-dialog"><button class="dialog-close" type="button" data-close-success aria-label="Close">×</button><div class="success-mark">✓</div><span class="section-kicker">KAPENG BARAKO · ANTIPOLO</span><h2 id="confirmation-title">Your order has been successfully placed!</h2><p id="confirmation-message"></p><div class="success-order" id="success-order"></div><div class="receipt-actions"><a class="button button-dark" id="customer-download-receipt" href="#">Download receipt (PDF) <span>↓</span></a><button class="button button-dark" id="customer-print-receipt" type="button">Print receipt <span>↗</span></button></div><button class="button button-dark" type="button" data-close-success>Back to the shop <span>↗</span></button></dialog>
+  <dialog class="success-dialog" id="success-dialog"><button class="dialog-close" type="button" data-close-success aria-label="Close">×</button><div class="success-mark">✓</div><span class="section-kicker">KAPENG BARAKO · ANTIPOLO</span><h2 id="confirmation-title">Your order has been successfully placed!</h2><p id="confirmation-message"></p><div class="success-order" id="success-order"></div><div class="feedback-card"><h3>We'd Love Your Feedback!</h3><p>Scan this QR code and let us know about your experience.</p><img src="/feedback-qr.png" alt="Customer feedback QR code" width="160" height="160"></div><div class="receipt-actions"><a class="button button-dark" id="customer-download-receipt" href="#">Download receipt (PDF) <span>↓</span></a><button class="button button-dark" id="customer-print-receipt" type="button">Print receipt <span>↗</span></button></div><button class="button button-dark" type="button" data-close-success>Back to the shop <span>↗</span></button></dialog>
   <div class="shop-toast" id="shop-toast" role="status" aria-live="polite"></div>
   <script src="shop.js"></script>
 </body>

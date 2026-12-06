@@ -1,17 +1,23 @@
 package ph.kapengbarako.service;
 
+import java.awt.Color;
+import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.time.Clock;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
+import javax.imageio.ImageIO;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
+import org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory;
+import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -26,49 +32,79 @@ import ph.kapengbarako.repository.PaymentRepository;
 public class ReceiptService {
     private static final ZoneId PHT = ZoneId.of("Asia/Manila");
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a 'PHT'", Locale.ENGLISH).withZone(PHT);
+    private static final Color COFFEE = new Color(58, 34, 24);
+    private static final Color ESPRESSO = new Color(74, 43, 29);
+    private static final Color CREAM = new Color(250, 246, 237);
+    private static final Color PAPER = new Color(255, 253, 248);
+    private static final Color CARAMEL = new Color(184, 125, 73);
+    private static final Color INK = new Color(65, 49, 39);
     private final OrderRepository orders;
     private final PaymentRepository payments;
     private final OwnerProfileRepository profiles;
     private final Clock clock;
+
     public ReceiptService(OrderRepository orders, PaymentRepository payments, OwnerProfileRepository profiles, Clock clock) {
-        this.orders = orders; this.payments = payments; this.profiles = profiles; this.clock = clock;
+        this.orders = orders;
+        this.payments = payments;
+        this.profiles = profiles;
+        this.clock = clock;
     }
 
     public byte[] createPdf(String orderNumber) {
         ShopOrder order = orders.findByOrderNumber(orderNumber).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
-        if (payments.findByOrder_OrderNumber(orderNumber).isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "The saved payment record is not available for this order");
+        var payment = payments.findByOrder_OrderNumber(orderNumber)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The saved payment record is not available for this order"));
         OwnerDto profile = profiles.findById(1L).map(p -> new OwnerDto(p.getName(), p.getTagline(), p.getPhotoUrl(), p.getLocation()))
             .orElse(new OwnerDto("Owner", "Para sa puso mong ginago.", "/icon.svg", "Antipolo City, Rizal, Philippines"));
-        OrderDto dto = OrderService.dto(order, payments.findByOrder_OrderNumber(orderNumber).orElse(null));
+        OrderDto dto = OrderService.dto(order, payment);
+
         try (PDDocument document = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            int pageCount = Math.max(1, (dto.items().size() + 11) / 12);
+            PDImageXObject feedbackQr = loadFeedbackQr(document);
+            int pageCount = Math.max(1, (dto.items().size() + 9) / 10);
             int itemIndex = 0;
             for (int pageIndex = 0; pageIndex < pageCount; pageIndex++) {
                 PDPage page = new PDPage(PDRectangle.A5);
                 document.addPage(page);
+                boolean lastPage = pageIndex == pageCount - 1;
                 try (PDPageContentStream stream = new PDPageContentStream(document, page)) {
-                    float y = writeHeader(stream, dto, profile, pageIndex + 1, pageCount);
-                    int end = Math.min(dto.items().size(), itemIndex + 12);
+                    paintBackground(stream, page);
+                    writeHeader(stream, dto, profile, pageIndex + 1, pageCount, page);
+                    float y = 374;
+                    int end = Math.min(dto.items().size(), itemIndex + 10);
                     while (itemIndex < end) {
                         var item = dto.items().get(itemIndex++);
-                        text(stream, shorten(item.name() + " (" + item.size() + ")", 29), 42, y, 8, false);
-                        text(stream, Integer.toString(item.quantity()), 226, y, 8, false);
-                        text(stream, "PHP " + item.unitPrice().toPlainString(), 266, y, 8, false);
-                        text(stream, "PHP " + item.lineTotal().toPlainString(), 350, y, 8, false);
+                        if ((itemIndex & 1) == 0) {
+                            stream.setNonStrokingColor(new Color(246, 240, 228));
+                            stream.addRect(34, y - 6, 350, 17);
+                            stream.fill();
+                        }
+                        text(stream, shorten(item.name() + " (" + item.size() + ")", 30), 42, y, 8, false, INK);
+                        text(stream, Integer.toString(item.quantity()), 239, y, 8, false, INK);
+                        text(stream, "PHP " + item.unitPrice().toPlainString(), 275, y, 8, false, INK);
+                        text(stream, "PHP " + item.lineTotal().toPlainString(), 344, y, 8, false, INK);
                         y -= 18;
                     }
-                    if (pageIndex == pageCount - 1) {
-                        y -= 3;
-                        text(stream, "SUBTOTAL", 262, y, 9, false); text(stream, "PHP " + dto.total().toPlainString(), 350, y, 9, false); y -= 17;
-                        text(stream, "TOTAL", 262, y, 11, true); text(stream, "PHP " + dto.total().toPlainString(), 350, y, 11, true); y -= 18;
-                        text(stream, "Customer: " + shorten(dto.customerName() == null ? "Customer" : dto.customerName(), 36), 42, y, 8, false); y -= 13;
-                        text(stream, "Contact: " + shorten(dto.contactNumber() == null ? "—" : dto.contactNumber(), 35), 42, y, 8, false); y -= 13;
-                        text(stream, "Payment: " + dto.paymentMethod() + " · Status: " + paymentStatus(dto.paymentStatus()), 42, y, 8, false); y -= 13;
-                        if (dto.simulated()) { text(stream, "SIMULATED RESULT · NO MONEY CHARGED OR TRANSFERRED", 42, y, 7, false); y -= 13; }
-                        text(stream, "Order status: " + dto.status(), 42, y, 8, false); y -= 13;
-                        if (dto.instructions() != null && !dto.instructions().isBlank()) { text(stream, "Notes: " + shorten(dto.instructions(), 60), 42, y, 8, false); y -= 13; }
-                        text(stream, "Location: " + shorten(profile.location(), 42), 42, y, 8, false); y -= 16;
-                        text(stream, "Salamat sa pagbisita!", 42, y, 10, true);
+
+                    if (lastPage) {
+                        y -= 2;
+                        stream.setNonStrokingColor(new Color(239, 229, 211));
+                        stream.addRect(34, y - 8, 350, 25);
+                        stream.fill();
+                        text(stream, "SUBTOTAL", 263, y, 8, false, ESPRESSO);
+                        text(stream, "PHP " + dto.total().toPlainString(), 344, y, 8, false, ESPRESSO);
+                        y -= 19;
+                        stream.setNonStrokingColor(COFFEE);
+                        stream.addRect(34, y - 9, 350, 27);
+                        stream.fill();
+                        text(stream, "TOTAL", 263, y, 10, true, Color.WHITE);
+                        text(stream, "PHP " + dto.total().toPlainString(), 344, y, 10, true, Color.WHITE);
+                        y -= 23;
+                        text(stream, "Customer: " + shorten(dto.customerName() == null ? "Customer" : dto.customerName(), 38), 42, y, 8, false, INK); y -= 13;
+                        text(stream, "Payment: " + dto.paymentMethod() + " - " + paymentStatus(dto.paymentStatus()), 42, y, 8, false, INK); y -= 13;
+                        if (dto.simulated()) {
+                            text(stream, "Simulated result - no money charged or transferred.", 42, y, 7, false, new Color(111, 89, 70));
+                        }
+                        drawFeedback(stream, feedbackQr, page.getMediaBox());
                     }
                 }
             }
@@ -79,26 +115,91 @@ public class ReceiptService {
         }
     }
 
-    private static float writeHeader(PDPageContentStream stream, OrderDto order, OwnerDto profile, int page, int pageCount) throws IOException {
-        float y = 555;
-        text(stream, "KAPENG BARAKO", 42, y, 20, true); y -= 22;
-        text(stream, profile.tagline(), 42, y, 10, false); y -= 13;
-        text(stream, profile.location(), 42, y, 8, false); y -= 20;
-        text(stream, "RECEIPT  " + order.orderNumber(), 42, y, 11, true); y -= 16;
-        text(stream, DATE.format(order.createdAt()), 42, y, 9, false); y -= 24;
-        text(stream, "ITEM / SIZE", 42, y, 8, true); text(stream, "QTY", 226, y, 8, true);
-        text(stream, "UNIT", 266, y, 8, true); text(stream, "AMOUNT", 350, y, 8, true); y -= 17;
-        if (pageCount > 1) text(stream, "PAGE " + page + " OF " + pageCount, 330, 555, 8, false);
-        return y;
+    private static PDImageXObject loadFeedbackQr(PDDocument document) throws IOException {
+        try (InputStream input = ReceiptService.class.getResourceAsStream("/static/feedback-qr.png")) {
+            if (input == null) throw new IOException("Feedback QR image is missing from the application resources");
+            BufferedImage qr = ImageIO.read(input);
+            if (qr == null) throw new IOException("Feedback QR image could not be decoded");
+            return LosslessFactory.createFromImage(document, qr);
+        }
+    }
+
+    private static void paintBackground(PDPageContentStream stream, PDPage page) throws IOException {
+        stream.setNonStrokingColor(CREAM);
+        stream.addRect(0, 0, page.getMediaBox().getWidth(), page.getMediaBox().getHeight());
+        stream.fill();
+    }
+
+    private static void writeHeader(PDPageContentStream stream, OrderDto order, OwnerDto profile, int page, int pageCount, PDPage pdfPage) throws IOException {
+        float width = pdfPage.getMediaBox().getWidth();
+        stream.setNonStrokingColor(COFFEE);
+        stream.addRect(0, 477, width, 118);
+        stream.fill();
+        drawCoffeeCup(stream);
+        text(stream, "KAPENG BARAKO", 101, 559, 20, true, new Color(255, 248, 236));
+        text(stream, shorten(profile.tagline() == null ? "Para sa puso mong ginago." : profile.tagline(), 42), 102, 539, 8, false, new Color(233, 214, 187));
+        text(stream, shorten(profile.location() == null ? "Antipolo City, Rizal, Philippines" : profile.location(), 42), 102, 522, 7, false, new Color(233, 214, 187));
+        text(stream, "CUSTOMER RECEIPT", 38, 454, 8, true, CARAMEL);
+        text(stream, order.orderNumber(), 38, 436, 12, true, ESPRESSO);
+        text(stream, DATE.format(order.createdAt()), 38, 421, 8, false, new Color(125, 106, 89));
+        if (pageCount > 1) text(stream, "PAGE " + page + " OF " + pageCount, width - 83, 454, 7, false, new Color(125, 106, 89));
+        stream.setNonStrokingColor(new Color(222, 208, 186));
+        stream.addRect(34, 409, 350, 1);
+        stream.fill();
+        stream.setNonStrokingColor(CARAMEL);
+        stream.addRect(34, 386, 350, 18);
+        stream.fill();
+        text(stream, "ITEM / SIZE", 42, 392, 7, true, Color.WHITE);
+        text(stream, "QTY", 239, 392, 7, true, Color.WHITE);
+        text(stream, "UNIT", 275, 392, 7, true, Color.WHITE);
+        text(stream, "AMOUNT", 344, 392, 7, true, Color.WHITE);
+    }
+
+    private static void drawCoffeeCup(PDPageContentStream stream) throws IOException {
+        stream.setStrokingColor(CARAMEL);
+        stream.setLineWidth(2);
+        stream.moveTo(46, 548); stream.curveTo(43, 558, 51, 560, 49, 568);
+        stream.moveTo(62, 548); stream.curveTo(59, 558, 67, 560, 65, 568);
+        stream.stroke();
+        stream.setNonStrokingColor(new Color(246, 231, 205));
+        stream.addRect(37, 519, 42, 24);
+        stream.fill();
+        stream.setStrokingColor(new Color(246, 231, 205));
+        stream.setLineWidth(4);
+        stream.moveTo(79, 538); stream.curveTo(96, 542, 96, 520, 79, 524);
+        stream.stroke();
+        stream.setStrokingColor(COFFEE);
+        stream.setLineWidth(1);
+        stream.moveTo(37, 519); stream.lineTo(79, 519); stream.stroke();
+        stream.setNonStrokingColor(CARAMEL);
+        stream.addRect(42, 522, 32, 4);
+        stream.fill();
+    }
+
+    private static void drawFeedback(PDPageContentStream stream, PDImageXObject qr, PDRectangle page) throws IOException {
+        stream.setNonStrokingColor(PAPER);
+        stream.setStrokingColor(new Color(224, 206, 179));
+        stream.setLineWidth(1);
+        stream.addRect(34, 15, page.getWidth() - 68, 98);
+        stream.fillAndStroke();
+        text(stream, "WE'D LOVE YOUR FEEDBACK!", 119, 102, 8, true, ESPRESSO);
+        text(stream, "Scan this QR code and let us know about your experience.", 87, 91, 6, false, new Color(119, 99, 82));
+        float qrWidth = 70;
+        float qrHeight = qrWidth * qr.getHeight() / qr.getWidth();
+        stream.drawImage(qr, (page.getWidth() - qrWidth) / 2, 17, qrWidth, qrHeight);
     }
 
     private static String shorten(String value, int max) { return value.length() <= max ? value : value.substring(0, max - 3) + "..."; }
     private static String paymentStatus(String status) { return "PENDING_PAYMENT".equals(status) ? "Pending Payment" : status; }
-    private static void text(PDPageContentStream stream, String value, float x, float y, int size, boolean bold) throws IOException {
+
+    private static void text(PDPageContentStream stream, String value, float x, float y, int size, boolean bold, Color color) throws IOException {
         String safe = value.replace("₱", "PHP ").replace("…", "...").replaceAll("[^\\x20-\\x7E]", "?");
         stream.beginText();
+        stream.setNonStrokingColor(color);
         stream.setFont(new PDType1Font(bold ? Standard14Fonts.FontName.HELVETICA_BOLD : Standard14Fonts.FontName.HELVETICA), size);
-        stream.newLineAtOffset(x, y); stream.showText(safe); stream.endText();
+        stream.newLineAtOffset(x, y);
+        stream.showText(safe);
+        stream.endText();
     }
 }
 

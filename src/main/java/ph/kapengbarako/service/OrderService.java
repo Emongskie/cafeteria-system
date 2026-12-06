@@ -119,7 +119,7 @@ public class OrderService {
     @Transactional
     public OrderDto updateStatus(String orderNumber, String requestedStatus, String reason) {
         ShopOrder order = orders.findByOrderNumber(orderNumber).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
-        String next = requestedStatus.trim().toUpperCase(Locale.ROOT);
+        String next = requestedStatus == null ? "" : requestedStatus.trim().toUpperCase(Locale.ROOT);
         if (!List.of("CONFIRMED", "PREPARING", "READY", "COMPLETED", "CANCELLED").contains(next))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a valid order status");
         if ("COMPLETED".equals(order.getStatus()) || "CANCELLED".equals(order.getStatus()))
@@ -132,7 +132,7 @@ public class OrderService {
             case "CONFIRMED" -> "PENDING".equals(order.getStatus()) || "PENDING_PAYMENT".equals(order.getStatus());
             case "PREPARING" -> "CONFIRMED".equals(order.getStatus());
             case "READY" -> "PREPARING".equals(order.getStatus());
-            case "COMPLETED" -> "READY".equals(order.getStatus());
+            case "COMPLETED" -> List.of("PENDING", "CONFIRMED", "PREPARING", "READY").contains(order.getStatus());
             case "CANCELLED" -> true;
             default -> false;
         };
