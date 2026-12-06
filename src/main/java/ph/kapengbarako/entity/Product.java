@@ -53,7 +53,7 @@ public class Product {
     public String getImageUrl() { return imageUrl; }
     public boolean isAvailable() { return available; }
     public Integer getStockQuantity() { return stockQuantity; }
-    public java.util.List<String> getSizes() { return java.util.Arrays.stream(sizeOptions == null ? "Regular" : sizeOptions.split(",")).map(String::trim).filter(s -> !s.isBlank()).toList(); }
+    public java.util.List<String> getSizes() { return java.util.Arrays.stream((sizeOptions == null ? "Regular" : sizeOptions).split(",")).map(String::trim).filter(s -> !s.isBlank()).toList(); }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public void update(String name, String category, String description, BigDecimal price, String imageUrl, boolean available, Integer stockQuantity) {
