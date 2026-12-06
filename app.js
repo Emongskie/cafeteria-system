@@ -1,5 +1,5 @@
 const $ = selector => document.querySelector(selector);
-const state = { products: [], orders: [], dashboard: null, profile: null, payments: [], supplies: [], customers: [], knownOrders: new Set(), initialOrdersLoaded: false };
+const state = { products: [], orders: [], dashboard: null, profile: null, payments: [], supplies: [], customers: [], customerPage: 1, customerPageSize: 20, customerQuery: "", customerSort: "newest", knownOrders: new Set(), initialOrdersLoaded: false };
 const money = value => new Intl.NumberFormat("en-PH", { style:"currency", currency:"PHP" }).format(Number(value || 0));
 const dateTime = value => value ? new Intl.DateTimeFormat("en-PH", { dateStyle:"medium", timeStyle:"short", timeZone:"Asia/Manila" }).format(new Date(value)) + " PHT" : "—";
 const todayPht = () => new Intl.DateTimeFormat("en-CA", { timeZone:"Asia/Manila", year:"numeric", month:"2-digit", day:"2-digit" }).format(new Date());
@@ -92,7 +92,27 @@ function renderSupplies() {
   $("#supplies-list").innerHTML=state.supplies.length?state.supplies.map(s=>'<div class="product-entry supply-entry"><span><b>'+escapeHtml(s.name)+'</b></span><span>'+escapeHtml(s.unit)+'</span><b>'+s.quantity+'</b><span>'+s.reorderAt+'</span><span>'+badge(s.quantity<=s.reorderAt?"Low stock":"In stock")+' <button class="table-action" data-edit-supply="'+s.id+'">Edit</button><button class="table-action danger" data-delete-supply="'+s.id+'">Delete</button></span></div>').join(""):'<div class="order-empty">Add ingredients and supplies to begin tracking them.</div>';
 }
 function renderCustomers() {
-  $("#customers-list").innerHTML=state.customers.length?state.customers.map(c=>'<div class="product-entry customer-entry"><span><b>'+escapeHtml(c.name||"Customer")+'</b></span><span>'+escapeHtml(c.contactNumber)+'</span><b>'+c.orderCount+'</b><span>'+dateTime(c.lastOrderAt)+'</span><span>'+money(c.paidTotal)+'</span></div>').join(""):'<div class="order-empty">Customers will be listed after their first order.</div>';
+  const query=state.customerQuery.trim().toLowerCase();
+  const customers=state.customers.filter(c=>!query||String(c.name||"").toLowerCase().includes(query)||String(c.contactNumber||"").toLowerCase().includes(query));
+  customers.sort((a,b)=>state.customerSort==="spending"?Number(b.totalSpent||0)-Number(a.totalSpent||0):state.customerSort==="oldest"?new Date(a.firstOrderAt)-new Date(b.firstOrderAt):new Date(b.lastOrderAt)-new Date(a.lastOrderAt));
+  const pageCount=Math.max(1,Math.ceil(customers.length/state.customerPageSize));state.customerPage=Math.min(state.customerPage,pageCount);
+  const start=(state.customerPage-1)*state.customerPageSize, rows=customers.slice(start,start+state.customerPageSize);
+  $("#customer-total-count").textContent=state.customers.length;
+  $("#customer-total-orders").textContent=state.customers.reduce((total,c)=>total+Number(c.orderCount||0),0);
+  $("#customer-total-spent").textContent=money(state.customers.reduce((total,c)=>total+Number(c.totalSpent||0),0));
+  $("#customers-list").innerHTML=rows.length?rows.map(c=>'<div class="product-entry customer-entry"><span><b>'+escapeHtml(c.name||"Customer")+'</b></span><span>'+escapeHtml(c.contactNumber||"—")+'</span><b>'+c.orderCount+'</b><b>'+money(c.totalSpent)+'</b><span>'+dateTime(c.lastOrderAt)+'</span><span><button class="table-action" data-customer-detail="'+escapeHtml(c.customerId)+'" type="button">View Details</button></span></div>').join(""):'<div class="order-empty">'+(state.customers.length?"No customers match your search.":"Customers will appear after their first order.")+'</div>';
+  $("#customer-page-label").textContent="Page "+state.customerPage+" of "+pageCount;
+  $("#customer-page-prev").disabled=state.customerPage<=1;$("#customer-page-next").disabled=state.customerPage>=pageCount;
+}
+async function openCustomer(customerId) {
+  try {
+    const result=await api("/customers/"+encodeURIComponent(customerId));
+    const customer=result.customer;
+    $("#customer-dialog-title").textContent=customer.name||"Customer";
+    const items=result.orders||[];
+    $("#customer-detail-body").innerHTML='<div class="customer-detail-stats"><div><small>Contact number</small><b>'+escapeHtml(customer.contactNumber||"—")+'</b></div><div><small>Total orders</small><b>'+customer.orderCount+'</b></div><div><small>Total spent</small><b>'+money(customer.totalSpent)+'</b></div><div><small>First order</small><b>'+dateTime(customer.firstOrderAt)+'</b></div><div><small>Most recent order</small><b>'+dateTime(customer.lastOrderAt)+'</b></div></div><h3>Order history</h3><div class="customer-history">'+(items.length?items.map(o=>'<article class="customer-history-order"><header><b>'+escapeHtml(o.orderNumber)+'</b><span>'+dateTime(o.createdAt)+'</span></header><p>'+o.items.map(i=>escapeHtml(i.name)+' · '+escapeHtml(i.size)+' · '+i.quantity+' × '+money(i.unitPrice)+' = '+money(i.lineTotal)).join("<br>")+'</p><footer><span>'+methodName(o.paymentMethod)+' · '+escapeHtml(statusName(o.paymentStatus))+' · '+escapeHtml(statusName(o.status))+'</span><b>'+money(o.total)+'</b></footer></article>').join(""):'<div class="order-empty">No order history found.</div>')+'</div>';
+    $("#customer-dialog").showModal();
+  } catch(error) { toast(error.message||"Could not load customer history."); }
 }
 async function loadEverything({announce=false}={}) {
   try {
@@ -116,8 +136,12 @@ function openOrder(orderNumber) {
 function editProduct(product=null) {
   $("#product-form").reset();$("#product-id").value=product?.id||"";$("#product-dialog-title").textContent=product?"Edit product":"Add product";
   $("#product-name").value=product?.name||"";$("#product-category").value=product?.category||"Coffee";$("#product-description").value=product?.description||"";
-  $("#product-price").value=product?.price||"";$("#product-stock").value=product?.stockQuantity??"";$("#product-sizes").value=(product?.sizes||["Regular"]).join(", ");
+  $("#product-price").value=product?.price||"";$("#product-stock").value=product?.stockQuantity??"";$("#product-sizes").value=(product?.sizes||(String($("#product-category").value).toLowerCase()==="coffee"||String($("#product-category").value).toLowerCase()==="tea"?["Small","Medium","Large"]:["Regular"])).join(", ");
+  renderSizePriceFields($("#product-sizes").value.split(",").map(x=>x.trim()).filter(Boolean),product?.sizePrices||{});
   $("#product-available").checked=product?.available??true;$("#product-dialog").showModal();
+}
+function renderSizePriceFields(sizes,prices={}) {
+  $("#size-price-fields").innerHTML=sizes.map(size=>'<label class="size-price-row">'+escapeHtml(size)+' price (PHP)<input class="form-input" data-size-price="'+escapeHtml(size)+'" type="number" min="0.01" step="0.01" placeholder="Use base price" value="'+(prices[size]??"")+'"></label>').join("");
 }
 function editSupply(supply=null) {
   $("#supply-form").reset();$("#supply-id").value=supply?.id||"";$("#supply-dialog-title").textContent=supply?"Edit supply":"Add supply";
@@ -164,6 +188,9 @@ document.addEventListener("click",async event=>{
   const nav=event.target.closest("[data-view]");if(nav){setView(nav.dataset.view);return;}
   const jump=event.target.closest("[data-jump]");if(jump){setView(jump.dataset.jump);return;}
   const detail=event.target.closest("[data-order-detail]");if(detail){openOrder(detail.dataset.orderDetail);return;}
+  const customerDetail=event.target.closest("[data-customer-detail]");if(customerDetail){openCustomer(customerDetail.dataset.customerDetail);return;}
+  if(event.target.closest("#customer-page-prev")){state.customerPage=Math.max(1,state.customerPage-1);renderCustomers();return;}
+  if(event.target.closest("#customer-page-next")){state.customerPage++;renderCustomers();return;}
   const status=event.target.closest("[data-order-transition]");
   if(status){let reason=null;if(status.dataset.orderTransition==="CANCELLED"){if(!window.confirm("Cancel this order?"))return;reason=window.prompt("Enter a reason for cancelling this order:");if(reason==null||!reason.trim())return;}try{await updateOrderStatus(status.dataset.order,status.dataset.orderTransition,reason?.trim()||null);}catch(e){toast(e.message);}return;}
   const print=event.target.closest("[data-print-order]");if(print){const order=state.orders.find(o=>o.orderNumber===print.dataset.printOrder);if(order)printOrder(order);return;}
@@ -177,9 +204,17 @@ document.addEventListener("click",async event=>{
   if(event.target.closest("#run-report")){try{await runReport();}catch(e){toast(e.message);}}
   if(event.target.closest("[data-close]"))$("#"+event.target.closest("[data-close]").dataset.close).close();
 });
+$("#customer-search").addEventListener("input",event=>{state.customerQuery=event.target.value;state.customerPage=1;renderCustomers();});
+$("#customer-sort").addEventListener("change",event=>{state.customerSort=event.target.value;state.customerPage=1;renderCustomers();});
+$("#product-sizes").addEventListener("input",event=>{
+  const prices=Object.fromEntries([...document.querySelectorAll("[data-size-price]")].map(input=>[input.dataset.sizePrice,input.value]));
+  renderSizePriceFields(event.target.value.split(",").map(x=>x.trim()).filter(Boolean),prices);
+});
 $("#product-form").addEventListener("submit",async event=>{
   event.preventDefault();const id=$("#product-id").value;const existing=state.products.find(p=>p.id===Number(id));
-  const payload={name:$("#product-name").value.trim(),category:$("#product-category").value.trim(),description:$("#product-description").value.trim(),price:Number($("#product-price").value),imageUrl:existing?.imageUrl||null,available:$("#product-available").checked,stockQuantity:$("#product-stock").value===""?null:Number($("#product-stock").value),sizes:$("#product-sizes").value.split(",").map(x=>x.trim()).filter(Boolean)};
+  const sizes=$("#product-sizes").value.split(",").map(x=>x.trim()).filter(Boolean);
+  const sizePrices=Object.fromEntries([...document.querySelectorAll("[data-size-price]")].filter(input=>input.value!=="").map(input=>[input.dataset.sizePrice,Number(input.value)]));
+  const payload={name:$("#product-name").value.trim(),category:$("#product-category").value.trim(),description:$("#product-description").value.trim(),price:Number($("#product-price").value),imageUrl:existing?.imageUrl||null,available:$("#product-available").checked,stockQuantity:$("#product-stock").value===""?null:Number($("#product-stock").value),sizes,sizePrices};
   const button=event.submitter;button.disabled=true;
   try{const product=await api(id?"/products/"+id:"/products",{method:id?"PUT":"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});const file=$("#product-image").files[0];if(file){const body=new FormData();body.append("file",file);await api("/products/"+product.id+"/image",{method:"POST",body});}$("#product-dialog").close();await loadEverything();toast("Product saved.");}catch(e){toast(e.message);}finally{button.disabled=false;}
 });
@@ -211,4 +246,3 @@ const logoutForm=$("#logout-form"), signOutDialog=$("#signout-dialog");
 logoutForm.addEventListener("submit",event=>{if(logoutForm.dataset.confirmed==="yes")return;event.preventDefault();signOutDialog.showModal();});
 $("#signout-cancel").addEventListener("click",()=>signOutDialog.close());
 $("#signout-confirm").addEventListener("click",async()=>{const button=$("#signout-confirm");button.disabled=true;try{const csrf=await fetch("/api/csrf",{credentials:"same-origin"}).then(r=>r.ok?r.json():null);if(!csrf?.token)throw new Error("Could not verify this session. Please try again.");$("#logout-csrf").value=csrf.token;signOutDialog.close();logoutForm.dataset.confirmed="yes";logoutForm.requestSubmit();}catch(error){toast(error.message);}finally{button.disabled=false;}});
-

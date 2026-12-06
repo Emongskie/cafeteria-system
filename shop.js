@@ -10,6 +10,7 @@ const photoByCategory = category => {
   return "https://images.unsplash.com/photo-1461023058943-07fcbe16d735?auto=format&fit=crop&w=900&q=82";
 };
 function photoFor(product) { return product.imageUrl || photoByCategory(product.category); }
+function sizePrice(product, size) { return Number(product.sizePrices?.[size] ?? product.price); }
 function toast(message) {
   const el = $("#shop-toast"); el.textContent = message; el.classList.add("show");
   clearTimeout(toast.timer); toast.timer = setTimeout(() => el.classList.remove("show"), 2800);
@@ -26,27 +27,30 @@ function renderProducts() {
   $("#product-grid").innerHTML = products.length ? products.map(product => {
     const soldOut = product.stockQuantity != null && product.stockQuantity <= 0;
     const sizes = product.sizes?.length ? product.sizes : ["Regular"];
-    const sizePicker = sizes.length > 1 ? '<label class="product-size-label">Size<select class="product-size" aria-label="Choose size for ' + escapeHtml(product.name) + '">' + sizes.map(size => '<option value="' + escapeHtml(size) + '">' + escapeHtml(size) + '</option>').join("") + '</select></label>' : '<small class="product-size-single">' + escapeHtml(sizes[0]) + '</small>';
-    return '<article class="product-card"><div class="product-photo-wrap"><img class="product-photo" src="' + escapeHtml(photoFor(product)) + '" alt="' + escapeHtml(product.name) + '" loading="lazy"><span class="photo-tag">' + escapeHtml(product.category || "Made fresh") + '</span></div><div class="product-info"><div class="product-title-row"><h3>' + escapeHtml(product.name) + '</h3><span class="product-price">' + money(product.price) + '</span></div><p class="product-description">' + escapeHtml(product.description || "A little comfort, freshly prepared.") + '</p>' + sizePicker + '<button class="product-action" type="button" data-add="' + Number(product.id) + '"' + (soldOut ? " disabled" : "") + '>' + (soldOut ? "Sold out" : "Add to bag  +") + '</button></div></article>';
+    const sizePicker = sizes.length > 1 ? '<label class="product-size-label">Choose a size<select class="product-size" aria-label="Choose size for ' + escapeHtml(product.name) + '"><option value="">Select size</option>' + sizes.map(size => '<option value="' + escapeHtml(size) + '">' + escapeHtml(size) + ' · ' + money(sizePrice(product, size)) + '</option>').join("") + '</select></label>' : '<small class="product-size-single">' + escapeHtml(sizes[0]) + '</small>';
+    const initialPrice = sizes.length > 1 ? Math.min(...sizes.map(size => sizePrice(product, size))) : sizePrice(product, sizes[0]);
+    return '<article class="product-card"><div class="product-photo-wrap"><img class="product-photo" src="' + escapeHtml(photoFor(product)) + '" alt="' + escapeHtml(product.name) + '" loading="lazy"><span class="photo-tag">' + escapeHtml(product.category || "Made fresh") + '</span></div><div class="product-info"><div class="product-title-row"><h3>' + escapeHtml(product.name) + '</h3><span class="product-price" data-product-price>' + (sizes.length > 1 ? 'From ' : '') + money(initialPrice) + '</span></div><p class="product-description">' + escapeHtml(product.description || "A little comfort, freshly prepared.") + '</p>' + sizePicker + '<button class="product-action" type="button" data-add="' + Number(product.id) + '"' + ((soldOut || sizes.length > 1) ? " disabled" : "") + '>' + (soldOut ? "Sold out" : "Add to bag  +") + '</button></div></article>';
   }).join("") : '<div class="menu-loading">We’re preparing this part of the menu. Please check back soon.</div>';
 }
 function renderCart() {
   const rows = [...state.cart.values()];
   const count = rows.reduce((n, row) => n + row.quantity, 0);
-  const total = rows.reduce((sum, row) => sum + Number(row.product.price) * row.quantity, 0);
+  const total = rows.reduce((sum, row) => sum + row.unitPrice * row.quantity, 0);
   $("#cart-count").textContent = count; $("#bag-count").textContent = count; $("#bag-total").textContent = money(total);
   $("#checkout-submit").disabled = rows.length === 0;
   $("#bag-items").innerHTML = rows.length ? rows.map(({ product, quantity, size, key }) =>
-    '<div class="bag-row"><img src="' + escapeHtml(photoFor(product)) + '" alt=""><span><b>' + escapeHtml(product.name) + '</b><small>' + escapeHtml(size) + ' · ' + money(product.price) + ' each</small><span class="bag-qty"><button type="button" data-step="-1" data-key="' + escapeHtml(key) + '" aria-label="Remove one">−</button><span>' + quantity + '</span><button type="button" data-step="1" data-key="' + escapeHtml(key) + '" aria-label="Add one">+</button></span></span><b class="bag-price">' + money(Number(product.price) * quantity) + '</b></div>'
+    '<div class="bag-row"><img src="' + escapeHtml(photoFor(product)) + '" alt=""><span><b>' + escapeHtml(product.name) + '</b><small>' + escapeHtml(size) + ' · ' + money(rowUnitPrice(product, size)) + ' each</small><span class="bag-qty"><button type="button" data-step="-1" data-key="' + escapeHtml(key) + '" aria-label="Remove one">−</button><span>' + quantity + '</span><button type="button" data-step="1" data-key="' + escapeHtml(key) + '" aria-label="Add one">+</button></span></span><b class="bag-price">' + money(rowUnitPrice(product, size) * quantity) + '</b></div>'
   ).join("") : '<p class="bag-empty">Your bag is waiting for something lovely.</p>';
 }
+function rowUnitPrice(product, size) { return sizePrice(product, size); }
 function addToBag(id, size) {
   const product = state.products.find(p => Number(p.id) === Number(id));
   if (!product) return;
+  if ((product.sizes?.length || 0) > 1 && !size) { toast("Choose a drink size first."); return; }
   const pickedSize = size || product.sizes?.[0] || "Regular";
   const key = Number(id) + ":" + pickedSize;
   const row = state.cart.get(key);
-  state.cart.set(key, { key, product, size: pickedSize, quantity: (row?.quantity || 0) + 1 });
+  state.cart.set(key, { key, product, size: pickedSize, unitPrice: sizePrice(product, pickedSize), quantity: (row?.quantity || 0) + 1 });
   renderCart(); toast(product.name + " added to your bag.");
 }
 function changeQuantity(key, step) {
@@ -104,6 +108,13 @@ $("#category-tabs").addEventListener("click", event => {
 });
 $("#product-grid").addEventListener("click", event => {
   const button = event.target.closest("[data-add]"); if (button) addToBag(button.dataset.add, button.closest(".product-info").querySelector(".product-size")?.value);
+});
+$("#product-grid").addEventListener("change", event => {
+  const select = event.target.closest(".product-size"); if (!select) return;
+  const info = select.closest(".product-info"), button = info.querySelector("[data-add]");
+  const product = state.products.find(p => Number(p.id) === Number(button.dataset.add));
+  button.disabled = !select.value || (product.stockQuantity != null && product.stockQuantity <= 0);
+  info.querySelector("[data-product-price]").textContent = select.value ? money(sizePrice(product, select.value)) : "Choose size";
 });
 $("#bag-items").addEventListener("click", event => {
   const button = event.target.closest("[data-step]"); if (button) changeQuantity(button.dataset.key, button.dataset.step);
@@ -170,4 +181,3 @@ async function showOrderConfirmation(orderNumber) {
   state.cart.clear(); $("#customer-name").value = ""; $("#customer-phone").value = ""; $("#customer-instructions").value = ""; renderCart();
 }
 fetch("/api/public/business").then(r=>r.ok?r.json():null).then(business=>{if(business){$("#business-location").textContent=business.location;}}).catch(()=>{});
-

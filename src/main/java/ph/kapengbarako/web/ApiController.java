@@ -69,6 +69,7 @@ public class ApiController {
     @GetMapping("/dashboard") public DashboardDto dashboard() { return dashboard.summary(); }
     @GetMapping("/sales-report") public ph.kapengbarako.dto.ApiDtos.SalesReportDto salesReport(@RequestParam LocalDate from, @RequestParam LocalDate to) { return dashboard.report(from, to); }
     @GetMapping("/customers") public List<ph.kapengbarako.dto.ApiDtos.CustomerDto> customers() { return orders.customers(); }
+    @GetMapping("/customers/{customerId}") public ph.kapengbarako.dto.ApiDtos.CustomerDetailsDto customerDetails(@PathVariable String customerId) { return orders.customerDetails(customerId); }
     @GetMapping("/orders") public List<OrderDto> orderList() { return orders.all(); }
     @PostMapping("/public/orders") public OrderDto createOrder(@Valid @RequestBody CreateOrderRequest request) { return orders.create(request); }
     @GetMapping("/orders/{orderNumber}") public OrderDto getOrder(@PathVariable String orderNumber) { return orders.get(orderNumber); }
@@ -95,4 +96,3 @@ public class ApiController {
             .body(pdf);
     }
 }
-

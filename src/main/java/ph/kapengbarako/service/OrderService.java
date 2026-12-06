@@ -62,11 +62,14 @@ public class OrderService {
             if (product.getStockQuantity() != null && product.getStockQuantity() < quantities.get(line.productId())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Not enough stock for " + product.getName());
             }
+            if (product.requiresSizeChoice() && (line.size() == null || line.size().isBlank()))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a size for " + product.getName());
             String size = line.size() == null || line.size().isBlank() ? "Regular" : line.size().trim();
             if (!product.getSizes().contains(size)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose an available size for " + product.getName());
-            BigDecimal lineTotal = product.getPrice().multiply(BigDecimal.valueOf(quantity)).setScale(2);
+            BigDecimal unitPrice = product.getPriceForSize(size);
+            BigDecimal lineTotal = unitPrice.multiply(BigDecimal.valueOf(quantity)).setScale(2);
             total = total.add(lineTotal);
-            lineItems.add(new OrderItem(product.getId(), product.getName(), size, product.getPrice(), quantity, lineTotal));
+            lineItems.add(new OrderItem(product.getId(), product.getName(), size, unitPrice, quantity, lineTotal));
         }
         Instant now = Instant.now(clock);
         String orderNumber = "KB-" + Long.toString(now.toEpochMilli(), 36).toUpperCase(Locale.ROOT) + "-" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase(Locale.ROOT);
@@ -217,14 +220,34 @@ public class OrderService {
     public List<ph.kapengbarako.dto.ApiDtos.CustomerDto> customers() {
         var grouped = new LinkedHashMap<String, List<ShopOrder>>();
         for (ShopOrder order : orders.findAllByOrderByCreatedAtDesc()) {
-            String phone = order.getContactNumber() == null ? "" : order.getContactNumber();
-            if (!phone.isBlank()) grouped.computeIfAbsent(phone, key -> new ArrayList<>()).add(order);
+            String customerId = customerKey(order.getContactNumber());
+            if (!customerId.isBlank()) grouped.computeIfAbsent(customerId, key -> new ArrayList<>()).add(order);
         }
-        return grouped.values().stream().map(rows -> new ph.kapengbarako.dto.ApiDtos.CustomerDto(
-            rows.get(0).getCustomerName(), rows.get(0).getContactNumber(), rows.size(), rows.get(0).getCreatedAt(),
-            rows.stream().filter(o -> "PAID".equals(o.getPaymentStatus()) && "COMPLETED".equals(o.getStatus())
-                    && payments.findByOrder_OrderNumber(o.getOrderNumber()).map(p -> !p.isSimulated() && "PAID".equals(p.getStatus())).orElse(false))
-                .map(ShopOrder::getTotal).reduce(BigDecimal.ZERO, BigDecimal::add))).toList();
+        return grouped.entrySet().stream().map(entry -> customerSummary(entry.getKey(), entry.getValue())).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public ph.kapengbarako.dto.ApiDtos.CustomerDetailsDto customerDetails(String customerId) {
+        String key = customerKey(customerId);
+        List<ShopOrder> rows = orders.findAllByOrderByCreatedAtDesc().stream()
+            .filter(order -> key.equals(customerKey(order.getContactNumber()))).toList();
+        if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Customer not found");
+        var details = rows.stream().map(order -> dto(order, payments.findByOrder_OrderNumber(order.getOrderNumber()).orElse(null))).toList();
+        return new ph.kapengbarako.dto.ApiDtos.CustomerDetailsDto(customerSummary(key, rows), details);
+    }
+
+    private ph.kapengbarako.dto.ApiDtos.CustomerDto customerSummary(String key, List<ShopOrder> rows) {
+        BigDecimal spent = rows.stream().filter(order -> "PAID".equals(order.getPaymentStatus()))
+            .map(ShopOrder::getTotal).reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
+        return new ph.kapengbarako.dto.ApiDtos.CustomerDto(key, rows.get(0).getCustomerName(), rows.get(0).getContactNumber(),
+            rows.size(), spent, rows.get(rows.size() - 1).getCreatedAt(), rows.get(0).getCreatedAt());
+    }
+
+    public static String customerKey(String contactNumber) {
+        if (contactNumber == null) return "";
+        String digits = contactNumber.replaceAll("\\D", "");
+        if (digits.startsWith("63") && digits.length() == 12) return "0" + digits.substring(2);
+        return digits;
     }
 
     @Transactional(readOnly = true)
@@ -250,4 +273,3 @@ public class OrderService {
             payment == null ? null : payment.getCheckoutUrl(), items, payment != null && payment.isSimulated());
     }
 }
-

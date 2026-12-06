@@ -17,9 +17,9 @@ public final class ApiDtos {
     public record ProductInput(@NotBlank @Size(max=120) String name, @NotBlank @Size(max=80) String category,
                                @Size(max=600) String description, @NotNull @DecimalMin("0.01") BigDecimal price,
                                @Size(max=500) String imageUrl, boolean available, Integer stockQuantity,
-                               List<@NotBlank @Size(max=40) String> sizes) {}
+                               List<@NotBlank @Size(max=40) String> sizes, Map<String, @DecimalMin("0.01") BigDecimal> sizePrices) {}
     public record ProductDto(Long id, String name, String category, String description, BigDecimal price,
-                             String imageUrl, boolean available, Integer stockQuantity, List<String> sizes, Instant updatedAt) {}
+                             String imageUrl, boolean available, Integer stockQuantity, List<String> sizes, Map<String, BigDecimal> sizePrices, Instant updatedAt) {}
     public record OrderLineInput(@NotNull Long productId, @Positive int quantity, String size) {}
     public record CreateOrderRequest(@NotEmpty List<@Valid OrderLineInput> items, @NotBlank String paymentMethod,
                                      BigDecimal amountReceived, @NotBlank @Size(max=120) String customerName,
@@ -39,7 +39,8 @@ public final class ApiDtos {
     public record SupplyInput(@NotBlank @Size(max=120) String name, @NotBlank @Size(max=40) String unit,
                               @Positive int quantity, @Positive int reorderAt) {}
     public record SupplyDto(Long id, String name, String unit, int quantity, int reorderAt, Instant updatedAt) {}
-    public record CustomerDto(String name, String contactNumber, long orderCount, Instant lastOrderAt, BigDecimal paidTotal) {}
+    public record CustomerDto(String customerId, String name, String contactNumber, long orderCount, BigDecimal totalSpent, Instant firstOrderAt, Instant lastOrderAt) {}
+    public record CustomerDetailsDto(CustomerDto customer, List<OrderDto> orders) {}
     public record BusinessDto(String name, String tagline, String location) {}
     public record SalesReportDto(BigDecimal totalSales, long completedOrders, Map<String, BigDecimal> paymentBreakdown) {}
     public record ActivityDto(String message, Instant occurredAt) {}
@@ -48,4 +49,3 @@ public final class ApiDtos {
                                List<OrderDto> recentOrders, Map<String, BigDecimal> paymentBreakdown,
                                List<SalesPointDto> salesOverview, List<ActivityDto> recentActivities) {}
 }
-

@@ -49,7 +49,7 @@ class OrderServiceTest {
     }
 
     private CreateOrderRequest request(String method) {
-        return new CreateOrderRequest(List.of(new OrderLineInput(1L, 2, "Regular")), method,
+        return new CreateOrderRequest(List.of(new OrderLineInput(1L, 2, "Medium")), method,
             null, "Test Customer", "TEST-CONTACT", "Less sugar");
     }
 
@@ -70,7 +70,7 @@ class OrderServiceTest {
             assertEquals(new BigDecimal("151.00"), result.total());
             assertEquals("Test Customer", result.customerName());
             assertEquals("TEST-CONTACT", result.contactNumber());
-            assertEquals("Regular", result.items().getFirst().size());
+            assertEquals("Medium", result.items().getFirst().size());
             assertNotNull(result.createdAt());
         }
         verify(payments, org.mockito.Mockito.times(3)).save(any(PaymentRecord.class));
@@ -120,6 +120,51 @@ class OrderServiceTest {
         verify(orders, never()).saveAndFlush(any());
     }
 
+    @Test void serverAppliesConfiguredSizePriceAndRejectsMissingDrinkSize() {
+        product.setSizes(List.of("Small", "Medium", "Large"));
+        product.setSizePrices(java.util.Map.of("Small", new BigDecimal("89.00"), "Medium", new BigDecimal("109.00"), "Large", new BigDecimal("129.00")));
+        stubPersistence();
+        var request = new CreateOrderRequest(List.of(new OrderLineInput(1L, 2, "Large")), "CASH",
+            null, "Test Customer", "TEST-CONTACT", null);
+        var result = service.create(request);
+        assertEquals(new BigDecimal("258.00"), result.total());
+        assertEquals(new BigDecimal("129.00"), result.items().getFirst().unitPrice());
+        var missingSize = new CreateOrderRequest(List.of(new OrderLineInput(1L, 1, null)), "CASH",
+            null, "Test Customer", "TEST-CONTACT", null);
+        assertEquals(400, org.junit.jupiter.api.Assertions.assertThrows(ResponseStatusException.class,
+            () -> service.create(missingSize)).getStatusCode().value());
+    }
+
+    @Test void normalizesPhilippineContactNumbersForStableCustomerIdentity() {
+        assertEquals("09171234567", OrderService.customerKey("+63 917-123-4567"));
+        assertEquals("09171234567", OrderService.customerKey("0917 123 4567"));
+    }
+
+    @Test void customerDirectoryAndHistoryAggregateAllOrdersByNormalizedContact() {
+        stubPersistence();
+        var created = service.create(request("GCASH"));
+        ArgumentCaptor<ShopOrder> orderCaptor = ArgumentCaptor.forClass(ShopOrder.class);
+        ArgumentCaptor<PaymentRecord> paymentCaptor = ArgumentCaptor.forClass(PaymentRecord.class);
+        verify(orders).saveAndFlush(orderCaptor.capture());
+        verify(payments).save(paymentCaptor.capture());
+        ShopOrder savedOrder = orderCaptor.getValue();
+        savedOrder.setCustomerDetails("+63 917-123-4567", savedOrder.getInstructions());
+        PaymentRecord savedPayment = paymentCaptor.getValue();
+        when(orders.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(savedOrder));
+        when(payments.findByOrder_OrderNumber(created.orderNumber())).thenReturn(Optional.of(savedPayment));
+
+        var customers = service.customers();
+        assertEquals(1, customers.size());
+        assertEquals("09171234567", customers.getFirst().customerId());
+        assertEquals(1, customers.getFirst().orderCount());
+        assertEquals(new BigDecimal("151.00"), customers.getFirst().totalSpent());
+
+        var history = service.customerDetails("0917 123 4567");
+        assertEquals("Test Customer", history.customer().name());
+        assertEquals(1, history.orders().size());
+        assertEquals("Medium", history.orders().getFirst().items().getFirst().size());
+    }
+
     @Test void cashConfirmationCannotBeUsedForAnOnlineOrder() {
         stubPersistence();
         var online = service.create(request("GCASH"));
@@ -150,4 +195,3 @@ class OrderServiceTest {
             () -> service.updateStatus(created.orderNumber(), "COMPLETED", null)).getStatusCode().value());
     }
 }
-
