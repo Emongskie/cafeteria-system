@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.transaction.annotation.Transactional;
 import ph.kapengbarako.dto.ApiDtos.CreateOrderRequest;
 import ph.kapengbarako.dto.ApiDtos.DashboardDto;
 import ph.kapengbarako.dto.ApiDtos.OrderDto;
@@ -62,9 +63,24 @@ public class ApiController {
     @GetMapping("/public/business") public ph.kapengbarako.dto.ApiDtos.BusinessDto publicBusiness() { return profiles.business(); }
     @PostMapping("/products") public ProductDto addProduct(@Valid @RequestBody ProductInput input) { return products.create(input); }
     @PutMapping("/products/{id}") public ProductDto editProduct(@PathVariable long id, @Valid @RequestBody ProductInput input) { return products.update(id, input); }
+    @Transactional
+    @PostMapping(value="/products/with-image", consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ProductDto addProductWithImage(@Valid @RequestPart("product") ProductInput input, @RequestPart("file") MultipartFile file) {
+        return products.create(withImage(input, files.storeImage(file)));
+    }
+    @Transactional
+    @PutMapping(value="/products/{id}/with-image", consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ProductDto editProductWithImage(@PathVariable long id, @Valid @RequestPart("product") ProductInput input, @RequestPart("file") MultipartFile file) {
+        return products.update(id, withImage(input, files.storeImage(file)));
+    }
     @DeleteMapping("/products/{id}") public ResponseEntity<Void> deleteProduct(@PathVariable long id) { products.delete(id); return ResponseEntity.noContent().build(); }
     @PostMapping(value="/products/{id}/image", consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
     public ProductDto productImage(@PathVariable long id, @RequestPart("file") MultipartFile file) { return products.updateImage(id, files.storeImage(file)); }
+
+    private ProductInput withImage(ProductInput input, String imageUrl) {
+        return new ProductInput(input.name(), input.category(), input.description(), input.price(), imageUrl,
+            input.available(), input.stockQuantity(), input.sizes(), input.sizePrices(), input.reorderLevel());
+    }
 
     @GetMapping("/profile") public OwnerDto profile() { return profiles.get(); }
     @PutMapping("/profile") public OwnerDto editProfile(@Valid @RequestBody ProfileInput input) { return profiles.update(input); }

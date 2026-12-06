@@ -48,6 +48,24 @@ class CatalogEditPersistenceTest {
         supplyService = new SupplyService(supplies, activities, clock);
     }
 
+    @Test void addsThenEditsOneProductRecordWithoutCreatingADuplicate() {
+        var added = productService.create(new ProductInput("Test Barako", "Coffee", "Freshly added",
+            new BigDecimal("88.00"), null, true, null, List.of("Small", "Medium", "Large"),
+            Map.of("Small", new BigDecimal("78.00"), "Medium", new BigDecimal("88.00"), "Large", new BigDecimal("98.00")), 5));
+        entityManager.flush();
+        Long originalId = added.id();
+
+        var updated = productService.update(originalId, new ProductInput("Test Barako Updated", "Coffee", "Edited",
+            new BigDecimal("92.00"), null, true, null, List.of("Small", "Medium", "Large"),
+            Map.of("Small", new BigDecimal("82.00"), "Medium", new BigDecimal("92.00"), "Large", new BigDecimal("102.00")), 5));
+        entityManager.flush();
+        entityManager.clear();
+
+        assertEquals(originalId, updated.id());
+        assertEquals(1, products.count());
+        assertEquals("Test Barako Updated", products.findById(originalId).orElseThrow().getName());
+    }
+
     @Test void editsPersistOnTheSameProductAndKeepItsStockAndOrderHistory() {
         Product saved = products.saveAndFlush(new Product("Original Barako", "Coffee", "Original description",
             new BigDecimal("80.00"), "/api/media/coffee-1", true, 12));

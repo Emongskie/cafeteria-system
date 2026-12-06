@@ -29,6 +29,31 @@ async function api(path, options = {}) {
   }
   return response.status === 204 ? null : response.json();
 }
+async function prepareProductImage(file){
+  if(!["image/jpeg","image/png"].includes(file.type))throw new Error("Choose a JPEG or PNG product photo.");
+  if(file.size>25_000_000)throw new Error("This image is too large to process. Choose one under 25 MB.");
+  if(typeof createImageBitmap!=="function"){
+    if(file.size>5_000_000)throw new Error("This image is over 5 MB. Please resize it before uploading.");
+    return file;
+  }
+  let bitmap;
+  try{bitmap=await createImageBitmap(file);}catch{throw new Error("The selected file is not a valid image.");}
+  try{
+    const maxDimension=1600,needsResize=bitmap.width>maxDimension||bitmap.height>maxDimension,needsCompression=file.size>4_500_000;
+    if(!needsResize&&!needsCompression)return file;
+    let scale=Math.min(1,maxDimension/bitmap.width,maxDimension/bitmap.height),canvas=document.createElement("canvas");
+    for(let attempt=0;attempt<5;attempt++){
+      canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+      const context=canvas.getContext("2d");if(!context)throw new Error("Could not prepare this image. Please try another file.");
+      context.drawImage(bitmap,0,0,canvas.width,canvas.height);
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,file.type,file.type==="image/jpeg"?0.9:undefined));
+      if(!blob)throw new Error("Could not prepare this image. Please try another file.");
+      if(blob.size<=5_000_000)return blob;
+      scale*=0.82;
+    }
+    throw new Error("The image is still over 5 MB after resizing. Choose a smaller image.");
+  }finally{bitmap.close?.();}
+}
 function toast(message) { const el=$("#toast"); el.textContent=message; el.classList.add("show"); clearTimeout(toast.timer); toast.timer=setTimeout(()=>el.classList.remove("show"),3500); }
 function methodName(method) { return ({GCASH:"GCash",MAYA:"Maya",CARD:"Debit / credit card",CASH:"Cash"})[String(method||"").toUpperCase()] || method || "—"; }
 function statusName(value) { return String(value||"Pending").replaceAll("_"," ") === "PENDING PAYMENT" ? "Pending Payment" : String(value||"Pending").replaceAll("_"," "); }
@@ -259,18 +284,25 @@ function renderAnalytics(from=$("#report-from")?.value||todayPht(),to=$("#report
   $("#analytics-inventory").innerHTML=stock.length?'<div class="inventory-health"><div><span class="health-dot available"></span><span>In stock</span><b>'+inStock+'</b></div><div><span class="health-dot warning"></span><span>Low stock</span><b>'+lowStock+'</b></div><div><span class="health-dot danger"></span><span>No stock</span><b>'+noStock+'</b></div><div class="health-meter" role="img" aria-label="Inventory status: '+availablePct+' percent in stock, '+lowPct+' percent low, '+emptyPct+' percent out"><span class="available" style="--fill:'+availablePct+'%"></span><span class="warning" style="--fill:'+lowPct+'%"></span><span class="danger" style="--fill:'+emptyPct+'%"></span></div><small>'+tracked.length+' tracked products · '+supplies.length+' supplies</small></div>':'<div class="analytics-empty compact">No inventory records are available.</div>';
 }
 let confirmationResolver=null;
+let confirmationWork=null;
 let productSaveInProgress=false;
 let supplySaveInProgress=false;
-function confirmAction(title,message,acceptLabel="Confirm",danger=false){
+function confirmAction(title,message,acceptLabel="Confirm",danger=false,onConfirm=null){
   const dialog=$("#confirm-dialog");if(dialog.open)return Promise.resolve(false);
   $("#confirm-title").textContent=title;$("#confirm-message").textContent=message;
-  $("#confirm-accept").textContent=acceptLabel;$("#confirm-accept").classList.toggle("danger-confirm",danger);
-  return new Promise(resolve=>{confirmationResolver=resolve;dialog.showModal();});
+  const accept=$("#confirm-accept");accept.textContent=acceptLabel;accept.disabled=false;accept.classList.toggle("danger-confirm",danger);
+  return new Promise(resolve=>{confirmationResolver=resolve;confirmationWork=onConfirm;dialog.showModal();});
 }
-$("#confirm-accept").addEventListener("click",()=>$("#confirm-dialog").close("confirm"));
+$("#confirm-accept").addEventListener("click",async()=>{
+  const dialog=$("#confirm-dialog"),button=$("#confirm-accept");
+  if(!confirmationWork){dialog.close("confirm");return;}
+  const work=confirmationWork;button.disabled=true;button.textContent="Saving product...";
+  try{await work();dialog.close("confirm");}
+  catch(error){button.disabled=false;button.textContent="Try again";toast(error.message||"Could not save the product. Please try again.");}
+});
 $("#confirm-cancel").addEventListener("click",()=>$("#confirm-dialog").close("cancel"));
 $("#confirm-close").addEventListener("click",()=>$("#confirm-dialog").close("cancel"));
-$("#confirm-dialog").addEventListener("close",()=>{const resolve=confirmationResolver;confirmationResolver=null;if(resolve)resolve($("#confirm-dialog").returnValue==="confirm");});
+$("#confirm-dialog").addEventListener("close",()=>{const resolve=confirmationResolver;confirmationResolver=null;confirmationWork=null;const button=$("#confirm-accept");button.disabled=false;if(resolve)resolve($("#confirm-dialog").returnValue==="confirm");});
 document.addEventListener("click",async event=>{
   const confirmOrder=event.target.closest("[data-confirm-order]");
   if(confirmOrder){
@@ -334,14 +366,26 @@ $("#product-form").addEventListener("submit",async event=>{
     if(!form.reportValidity())return;
     const id=$("#product-id").value,existing=state.products.find(p=>p.id===Number(id));
     if(id&&!existing){toast("This product is no longer available. Refresh the list and try again.");return;}
-    const confirmed=await confirmAction(id?"Save this product?":"Add this product?",id?"Are you sure you want to Save this product?":"Are you sure you want to add this product?",id?"Confirm":"Yes, Add Product");if(!confirmed)return;
     const sizes=$("#product-sizes").value.split(",").map(x=>x.trim()).filter(Boolean);
     const sizePrices=Object.fromEntries([...document.querySelectorAll("[data-size-price]")].filter(input=>input.value!=="").map(input=>[input.dataset.sizePrice,Number(input.value)]));
     const sized=["coffee","tea"].includes($("#product-category").value.trim().toLowerCase());
     const price=sized?(existing?.price??Math.min(...Object.values(sizePrices))):Number($("#product-price").value);
     const payload={name:$("#product-name").value.trim(),category:$("#product-category").value.trim(),description:$("#product-description").value.trim(),price:Number.isFinite(price)?price:Number(existing?.price||0),imageUrl:existing?.imageUrl||null,available:$("#product-available").checked,stockQuantity:$("#product-stock").value===""?null:Number($("#product-stock").value),reorderLevel:Number($("#product-reorder").value),sizes,sizePrices};
-    const product=await api(id?"/products/"+encodeURIComponent(id):"/products",{method:id?"PUT":"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});const file=$("#product-image").files[0];if(file){const body=new FormData();body.append("file",file);await api("/products/"+product.id+"/image",{method:"POST",body});}
-    $("#product-dialog").close();await loadEverything();toast(id?"Product updated.":"Product saved.");
+    let savedProduct=null;
+    const confirmed=await confirmAction(id?"Save this product?":"Add this product?",id?"Are you sure you want to Save this product?":"Are you sure you want to add this product?",id?"Confirm":"Yes, Add Product",false,async()=>{
+      const file=$("#product-image").files[0];
+      if(file){
+        const optimized=await prepareProductImage(file),body=new FormData();
+        body.append("product",new Blob([JSON.stringify(payload)],{type:"application/json"}));body.append("file",optimized,file.name.replace(/\.[^.]+$/,"."+(optimized.type==="image/png"?"png":"jpg")));
+        savedProduct=await api(id?"/products/"+encodeURIComponent(id)+"/with-image": "/products/with-image",{method:id?"PUT":"POST",body});
+      } else savedProduct=await api(id?"/products/"+encodeURIComponent(id):"/products",{method:id?"PUT":"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+      const index=state.products.findIndex(product=>Number(product.id)===Number(savedProduct.id));
+      if(index<0)state.products.push(savedProduct);else state.products[index]=savedProduct;
+      state.products.sort((a,b)=>String(a.category).localeCompare(String(b.category))||String(a.name).localeCompare(String(b.name)));
+      renderProducts();renderOverview();renderAnalytics();
+    });
+    if(!confirmed)return;
+    $("#product-dialog").close();$("#product-image").value="";toast(id?"Product updated.":"Product saved.");
   }catch(e){toast(e.message);}finally{productSaveInProgress=false;button.disabled=false;}
 });
 $("#supply-form").addEventListener("submit",async event=>{
