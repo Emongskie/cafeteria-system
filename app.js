@@ -179,6 +179,7 @@ function openOrder(orderNumber) {
 }
 function editProduct(product=null) {
   $("#product-form").reset();$("#product-id").value=product?.id||"";$("#product-dialog-title").textContent=product?"Edit product":"Add product";
+  $("#product-save-button").textContent=product?"Save Changes":"Save product";
   $("#product-name").value=product?.name||"";$("#product-category").value=product?.category||"Coffee";$("#product-description").value=product?.description||"";
   $("#product-price").value=product?.price||"";$("#product-stock").value=product?.stockQuantity??"";$("#product-reorder").value=product?.reorderLevel??5;$("#product-sizes").value=(product?.sizes||(String($("#product-category").value).toLowerCase()==="coffee"||String($("#product-category").value).toLowerCase()==="tea"?["Small","Medium","Large"]:["Regular"])).join(", ");
   renderSizePriceFields($("#product-sizes").value.split(",").map(x=>x.trim()).filter(Boolean),product?.sizePrices||{});
@@ -195,6 +196,7 @@ function syncProductPricingUi(){
 }
 function editSupply(supply=null) {
   $("#supply-form").reset();$("#supply-id").value=supply?.id||"";$("#supply-dialog-title").textContent=supply?"Edit supply":"Add supply";
+  $("#supply-save-button").textContent=supply?"Save Changes":"Save supply";
   $("#supply-name").value=supply?.name||"";$("#supply-unit").value=supply?.unit||"";$("#supply-quantity").value=supply?.quantity??0;$("#supply-reorder").value=supply?.reorderAt??0;$("#supply-dialog").showModal();
 }
 async function updateOrderStatus(orderNumber,status,reason) {
@@ -257,6 +259,8 @@ function renderAnalytics(from=$("#report-from")?.value||todayPht(),to=$("#report
   $("#analytics-inventory").innerHTML=stock.length?'<div class="inventory-health"><div><span class="health-dot available"></span><span>In stock</span><b>'+inStock+'</b></div><div><span class="health-dot warning"></span><span>Low stock</span><b>'+lowStock+'</b></div><div><span class="health-dot danger"></span><span>No stock</span><b>'+noStock+'</b></div><div class="health-meter" role="img" aria-label="Inventory status: '+availablePct+' percent in stock, '+lowPct+' percent low, '+emptyPct+' percent out"><span class="available" style="--fill:'+availablePct+'%"></span><span class="warning" style="--fill:'+lowPct+'%"></span><span class="danger" style="--fill:'+emptyPct+'%"></span></div><small>'+tracked.length+' tracked products · '+supplies.length+' supplies</small></div>':'<div class="analytics-empty compact">No inventory records are available.</div>';
 }
 let confirmationResolver=null;
+let productSaveInProgress=false;
+let supplySaveInProgress=false;
 function confirmAction(title,message,acceptLabel="Confirm",danger=false){
   const dialog=$("#confirm-dialog");if(dialog.open)return Promise.resolve(false);
   $("#confirm-title").textContent=title;$("#confirm-message").textContent=message;
@@ -306,9 +310,9 @@ document.addEventListener("click",async event=>{
   const status=event.target.closest("[data-order-transition]");
   if(status){let reason=null;if(status.dataset.orderTransition==="CANCELLED"){if(!window.confirm("Cancel this order?"))return;reason=window.prompt("Enter a reason for cancelling this order:");if(reason==null||!reason.trim())return;}try{await updateOrderStatus(status.dataset.order,status.dataset.orderTransition,reason?.trim()||null);}catch(e){toast(e.message);}return;}
   const print=event.target.closest("[data-print-order]");if(print){const order=state.orders.find(o=>o.orderNumber===print.dataset.printOrder);if(order)printOrder(order);return;}
-  const edit=event.target.closest("[data-edit-product]");if(edit){editProduct(state.products.find(p=>p.id===Number(edit.dataset.editProduct)));return;}
+  const edit=event.target.closest("[data-edit-product]");if(edit){const product=state.products.find(p=>p.id===Number(edit.dataset.editProduct));if(product)editProduct(product);else toast("This product is no longer available. Refresh the list and try again.");return;}
   const del=event.target.closest("[data-delete-product]");if(del&&confirm("Remove this product from future orders?")){try{await api("/products/"+del.dataset.deleteProduct,{method:"DELETE"});await loadEverything();toast("Product removed.");}catch(e){toast(e.message);}return;}
-  const supplyEdit=event.target.closest("[data-edit-supply]");if(supplyEdit){editSupply(state.supplies.find(s=>s.id===Number(supplyEdit.dataset.editSupply)));return;}
+  const supplyEdit=event.target.closest("[data-edit-supply]");if(supplyEdit){const supply=state.supplies.find(s=>s.id===Number(supplyEdit.dataset.editSupply));if(supply)editSupply(supply);else toast("This supply is no longer available. Refresh the list and try again.");return;}
   const supplyDelete=event.target.closest("[data-delete-supply]");if(supplyDelete&&confirm("Remove this supply record?")){try{await api("/supplies/"+supplyDelete.dataset.deleteSupply,{method:"DELETE"});await loadEverything();toast("Supply removed.");}catch(e){toast(e.message);}return;}
   if(event.target.closest("#add-product"))editProduct();
   if(event.target.closest("#add-supply"))editSupply();
@@ -325,19 +329,30 @@ $("#product-sizes").addEventListener("input",event=>{
 });
 $("#product-category").addEventListener("input",()=>{const prices=Object.fromEntries([...document.querySelectorAll("[data-size-price]")].map(input=>[input.dataset.sizePrice,input.value]));renderSizePriceFields($("#product-sizes").value.split(",").map(x=>x.trim()).filter(Boolean),prices);syncProductPricingUi();});
 $("#product-form").addEventListener("submit",async event=>{
-  event.preventDefault();const id=$("#product-id").value;const existing=state.products.find(p=>p.id===Number(id));
-  if(!id&&!await confirmAction("Add this product?","Are you sure you want to add this product?","Yes, Add Product"))return;
-  const sizes=$("#product-sizes").value.split(",").map(x=>x.trim()).filter(Boolean);
-  const sizePrices=Object.fromEntries([...document.querySelectorAll("[data-size-price]")].filter(input=>input.value!=="").map(input=>[input.dataset.sizePrice,Number(input.value)]));
-  const sized=["coffee","tea"].includes($("#product-category").value.trim().toLowerCase());
-  const price=sized?(existing?.price??Math.min(...Object.values(sizePrices))):Number($("#product-price").value);
-  const payload={name:$("#product-name").value.trim(),category:$("#product-category").value.trim(),description:$("#product-description").value.trim(),price:Number.isFinite(price)?price:Number(existing?.price||0),imageUrl:existing?.imageUrl||null,available:$("#product-available").checked,stockQuantity:$("#product-stock").value===""?null:Number($("#product-stock").value),reorderLevel:Number($("#product-reorder").value),sizes,sizePrices};
-  const button=event.submitter;button.disabled=true;
-  try{const product=await api(id?"/products/"+id:"/products",{method:id?"PUT":"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});const file=$("#product-image").files[0];if(file){const body=new FormData();body.append("file",file);await api("/products/"+product.id+"/image",{method:"POST",body});}$("#product-dialog").close();await loadEverything();toast("Product saved.");}catch(e){toast(e.message);}finally{button.disabled=false;}
+  event.preventDefault();if(productSaveInProgress)return;productSaveInProgress=true;const form=event.currentTarget,button=event.submitter||$("#product-save-button");button.disabled=true;
+  try{
+    if(!form.reportValidity())return;
+    const id=$("#product-id").value,existing=state.products.find(p=>p.id===Number(id));
+    if(id&&!existing){toast("This product is no longer available. Refresh the list and try again.");return;}
+    const confirmed=await confirmAction(id?"Save this product?":"Add this product?",id?"Are you sure you want to Save this product?":"Are you sure you want to add this product?",id?"Confirm":"Yes, Add Product");if(!confirmed)return;
+    const sizes=$("#product-sizes").value.split(",").map(x=>x.trim()).filter(Boolean);
+    const sizePrices=Object.fromEntries([...document.querySelectorAll("[data-size-price]")].filter(input=>input.value!=="").map(input=>[input.dataset.sizePrice,Number(input.value)]));
+    const sized=["coffee","tea"].includes($("#product-category").value.trim().toLowerCase());
+    const price=sized?(existing?.price??Math.min(...Object.values(sizePrices))):Number($("#product-price").value);
+    const payload={name:$("#product-name").value.trim(),category:$("#product-category").value.trim(),description:$("#product-description").value.trim(),price:Number.isFinite(price)?price:Number(existing?.price||0),imageUrl:existing?.imageUrl||null,available:$("#product-available").checked,stockQuantity:$("#product-stock").value===""?null:Number($("#product-stock").value),reorderLevel:Number($("#product-reorder").value),sizes,sizePrices};
+    const product=await api(id?"/products/"+encodeURIComponent(id):"/products",{method:id?"PUT":"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});const file=$("#product-image").files[0];if(file){const body=new FormData();body.append("file",file);await api("/products/"+product.id+"/image",{method:"POST",body});}
+    $("#product-dialog").close();await loadEverything();toast(id?"Product updated.":"Product saved.");
+  }catch(e){toast(e.message);}finally{productSaveInProgress=false;button.disabled=false;}
 });
 $("#supply-form").addEventListener("submit",async event=>{
-  event.preventDefault();const id=$("#supply-id").value;if(!id&&!await confirmAction("Add this supply?","Are you sure you want to add this supply?","Yes, Add Supply"))return;const payload={name:$("#supply-name").value.trim(),unit:$("#supply-unit").value.trim(),quantity:Number($("#supply-quantity").value),reorderAt:Number($("#supply-reorder").value)};const button=event.submitter;button.disabled=true;
-  try{await api(id?"/supplies/"+id:"/supplies",{method:id?"PUT":"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});$("#supply-dialog").close();await loadEverything();toast("Supply saved.");}catch(e){toast(e.message);}finally{button.disabled=false;}
+  event.preventDefault();if(supplySaveInProgress)return;supplySaveInProgress=true;const form=event.currentTarget,button=event.submitter||$("#supply-save-button");button.disabled=true;
+  try{
+    if(!form.reportValidity())return;
+    const id=$("#supply-id").value;if(id&&!state.supplies.some(s=>s.id===Number(id))){toast("This supply is no longer available. Refresh the list and try again.");return;}
+    const confirmed=await confirmAction(id?"Save this supply?":"Add this supply?",id?"Are you sure you want to Save this supply?":"Are you sure you want to add this supply?",id?"Confirm":"Yes, Add Supply");if(!confirmed)return;
+    const payload={name:$("#supply-name").value.trim(),unit:$("#supply-unit").value.trim(),quantity:Number($("#supply-quantity").value),reorderAt:Number($("#supply-reorder").value)};
+    await api(id?"/supplies/"+encodeURIComponent(id):"/supplies",{method:id?"PUT":"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});$("#supply-dialog").close();await loadEverything();toast(id?"Supply updated.":"Supply saved.");
+  }catch(e){toast(e.message);}finally{supplySaveInProgress=false;button.disabled=false;}
 });
 $("#profile-form").addEventListener("submit",async event=>{
   event.preventDefault();if(!await confirmAction("Save this profile?","Are you sure you want to save this profile?","Yes, Save Profile"))return;const button=event.submitter;button.disabled=true;
