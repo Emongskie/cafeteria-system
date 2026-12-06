@@ -46,10 +46,11 @@ public class SecurityConfig {
                 .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
                 .ignoringRequestMatchers("/api/webhooks/**"))
             .authorizeHttpRequests(auth -> auth
+                .requestMatchers("/login", "/login/**").permitAll()
                 .requestMatchers("/", "/index.html", "/app.js", "/app.css", "/sw.js", "/icon.svg", "/manifest.webmanifest", "/favicon.ico").permitAll()
                 .requestMatchers("/api/webhooks/**", "/error", "/healthz").permitAll()
                 .anyRequest().authenticated())
-            .formLogin(form -> form.defaultSuccessUrl("/", true))
+            .formLogin(form -> form.permitAll().defaultSuccessUrl("/", true))
             .logout(logout -> logout.logoutSuccessUrl("/login?logout"))
             .exceptionHandling(exceptions -> exceptions
                 .defaultAuthenticationEntryPointFor(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
