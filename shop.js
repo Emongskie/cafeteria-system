@@ -1,5 +1,51 @@
 const $ = (selector, root = document) => root.querySelector(selector);
 const state = { products: [], cart: new Map(), category: "All", search: "", payment: "GCASH", orderRequestKey: null, orderRequestPayload: null };
+const TRACKING_TOKENS_KEY = "kapengBarakoTrackedOrders";
+const ACTIVE_ORDER_STATUSES = new Set(["PENDING_CONFIRMATION","PENDING_PAYMENT","PENDING","CONFIRMED","PREPARING","READY","READY_TO_SERVE"]);
+const trackingTokens = new Set(readTrackingTokens());
+function readTrackingTokens() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(TRACKING_TOKENS_KEY) || "[]");
+    const tokens = Array.isArray(saved) ? saved : [];
+    const legacy = localStorage.getItem("kapengBarakoLastTracking") || "";
+    const match = /^\/track\.html\?token=([A-Za-z0-9_-]{40,64})$/.exec(legacy);
+    if (match) tokens.push(match[1]);
+    localStorage.removeItem("kapengBarakoLastTracking");
+    return [...new Set(tokens.filter(token => /^[A-Za-z0-9_-]{40,64}$/.test(token)))].slice(-20);
+  } catch { return []; }
+}
+function saveTrackingTokens() {
+  try { localStorage.setItem(TRACKING_TOKENS_KEY, JSON.stringify([...trackingTokens].slice(-20))); } catch {}
+}
+function rememberTrackingToken(token) {
+  if (!/^[A-Za-z0-9_-]{40,64}$/.test(String(token || ""))) return;
+  trackingTokens.add(token);
+  while (trackingTokens.size > 20) trackingTokens.delete(trackingTokens.values().next().value);
+  saveTrackingTokens();
+}
+async function refreshActiveOrderLink() {
+  const link = $("#track-latest-link");
+  if (!link) return;
+  const tokens = [...trackingTokens];
+  if (!tokens.length) { link.hidden = true; return; }
+  const results = await Promise.all(tokens.map(async token => {
+    try {
+      const response = await fetch("/api/public/orders/track/" + encodeURIComponent(token), { credentials: "same-origin", cache: "no-store" });
+      if (response.status === 404) return { token, invalid: true };
+      if (!response.ok) return { token, unknown: true };
+      const order = await response.json();
+      return { token, status: String(order.status || "").toUpperCase() };
+    } catch { return { token, unknown: true }; }
+  }));
+  const active = results.filter(row => ACTIVE_ORDER_STATUSES.has(row.status));
+  results.filter(row => row.invalid || (row.status && !ACTIVE_ORDER_STATUSES.has(row.status))).forEach(row => trackingTokens.delete(row.token));
+  saveTrackingTokens();
+  if (active.length) {
+    const latest = active.at(-1);
+    link.href = "/track.html?token=" + encodeURIComponent(latest.token);
+    link.hidden = false;
+  } else link.hidden = true;
+}
 const money = value => new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" }).format(Number(value || 0));
 const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, ch => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[ch]));
 const photoByCategory = category => {
@@ -113,8 +159,8 @@ async function placeOrder(event) {
     const order = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(order.message || "We couldn’t place that order. Please try again.");
     const trackingUrl = "/track.html?token=" + encodeURIComponent(order.trackingToken);
-    localStorage.setItem("kapengBarakoLastTracking", trackingUrl);
-    const trackLink = $("#track-latest-link"); trackLink.href = trackingUrl; trackLink.hidden = false;
+    rememberTrackingToken(order.trackingToken);
+    await refreshActiveOrderLink();
     if (trackingTab) trackingTab.location.replace(trackingUrl);
     else toast("Your order was placed. Use Track order in the header to open its updates.");
     state.orderRequestKey = null; state.orderRequestPayload = null;
@@ -136,8 +182,10 @@ async function placeOrder(event) {
   }
 }
 $("#year").textContent = new Date().getFullYear();
-const savedTrackingUrl = localStorage.getItem("kapengBarakoLastTracking");
-if (savedTrackingUrl && /^\/track\.html\?token=[A-Za-z0-9_-]{40,}$/.test(savedTrackingUrl)) { $("#track-latest-link").href = savedTrackingUrl; $("#track-latest-link").hidden = false; }
+refreshActiveOrderLink();
+setInterval(refreshActiveOrderLink, 10000);
+window.addEventListener("focus", refreshActiveOrderLink);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshActiveOrderLink(); });
 $("#cart-open").addEventListener("click", () => $("#cart-dialog").showModal());
 $("#cart-close").addEventListener("click", () => $("#cart-dialog").close());
 $("#clear-bag-open").addEventListener("click",()=>{if(state.cart.size)$("#clear-bag-dialog").showModal();});
@@ -210,7 +258,7 @@ loadMenu().catch(() => {
 renderPaymentInstructions();
 fetch("/api/public/business").then(r=>r.ok?r.json():null).then(business=>{if(business){$("#business-name").textContent=business.name;$("#business-owner").textContent=business.ownerName;$("#business-location").textContent=business.location;$("#business-days").textContent=business.businessDays;$("#business-hours").textContent=business.businessHours;$("#business-telephone b").textContent=business.telephone;$("#business-mobile b").textContent=business.mobile;$("#business-telephone").href="tel:"+business.telephone.replace(/[^\d+]/g,"");$("#business-mobile").href="tel:"+business.mobile.replace(/[^\d+]/g,"");}}).catch(()=>{});
 const heroWrap=$(".hero-image-wrap"),heroImage=$(".hero-image"),heroVideo=$("#hero-video"),heroCommercial=$("#hero-commercial-video"),heroLoading=$("#hero-video-loading");
-const heroSlides=[{caption:"BREWED IN ANTIPOLO",video:null},{caption:"A FRESHLY POURED CUP",video:heroVideo,src:"/coffee-pour.mp4"},{caption:"KAPENG BARAKO · PARA SA PUSO",video:heroCommercial,src:"/coffee-commercial.mp4"}];
+const heroSlides=[{caption:"BREWED WITH HEART",video:null},{caption:"A FRESHLY POURED CUP",video:heroVideo,src:"/coffee-pour.mp4"},{caption:"KAPENG BARAKO · PARA SA PUSO",video:heroCommercial,src:"/coffee-commercial.mp4"}];
 const heroPlayButton=$("#hero-video-play"),HERO_IMAGE_DURATION=10000;
 let activeHeroSlide=0,heroTimer=null,heroDeadline=0,heroRemaining=HERO_IMAGE_DURATION;
 function clearHeroTimer(){if(heroTimer!==null){clearTimeout(heroTimer);heroTimer=null;}heroDeadline=0;}

@@ -61,9 +61,11 @@ Configuration can be supplied through environment variables:
 The repository includes a Render Docker blueprint and production profile. The app requires an external PostgreSQL database because the Render free web service has an ephemeral filesystem. Neon offers a free PostgreSQL tier; it sleeps when idle and wakes when queried. Render's free web service also sleeps when idle. This is suitable for a public demo or light use, not a shop that needs guaranteed availability or production-grade backups.
 
 1. Create a PostgreSQL project on Neon and copy its pooled connection details. Convert the URL to JDBC form: `jdbc:postgresql://HOST/DB?sslmode=require`. Set the Neon role and password separately as `DB_USERNAME` and `DB_PASSWORD`.
-2. Connect the GitHub repository to Render and choose **New → Blueprint**, using this repository's `render.yaml`. Pick the free instance. Set `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `OWNER_PASSWORD` (at least 14 characters), and `PUBLIC_BASE_URL` from the created Render URL. Secrets belong in the Render environment settings, never in GitHub.
+2. Connect the GitHub repository to Render and choose **New → Blueprint**, using this repository's `render.yaml`. Pick the free instance. Set `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, the existing `OWNER_PASSWORD`, and `PUBLIC_BASE_URL` from the created Render URL. Secrets belong in the Render environment settings, never in GitHub.
 3. After deployment, sign in at the Render URL with `OWNER_USERNAME` (default `owner`) and your chosen password.
 4. Product and owner image uploads are stored as image bytes in the PostgreSQL database. Image reads require the owner session and responses are not cached. No payment gateway account or API key is needed for this presentation flow.
+
+The workspace uses database-backed accounts with BCrypt password hashes. On first startup, the existing `OWNER_USERNAME` and `OWNER_PASSWORD` environment values are copied into the database once; later deployments do not overwrite the owner's saved credentials. The Owner creates staff accounts in Settings and assigns page permissions. Staff cannot create owners, and page access is checked by the server as well as the interface. Every user can update their own username and password in Account Security after verifying their current password. Password changes sign out active sessions.
 
 The owner area is protected by a session login and CSRF checks. Change the local-only default before sharing the app. The public health endpoint reveals only service status.
 

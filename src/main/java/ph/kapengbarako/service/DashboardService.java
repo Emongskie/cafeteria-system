@@ -14,6 +14,7 @@ import ph.kapengbarako.dto.ApiDtos.DashboardDto;
 import ph.kapengbarako.dto.ApiDtos.SalesPointDto;
 import ph.kapengbarako.dto.ApiDtos.SalesReportDto;
 import ph.kapengbarako.entity.ShopOrder;
+import ph.kapengbarako.entity.Product;
 import ph.kapengbarako.repository.ActivityLogRepository;
 import ph.kapengbarako.repository.OrderRepository;
 import ph.kapengbarako.repository.ProductRepository;
@@ -58,7 +59,16 @@ public class DashboardService {
             overview.add(new SalesPointDto(day.format(DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)), total));
         }
         var recentActivity = activities.findTop10ByOrderByOccurredAtDesc().stream().map(a -> new ActivityDto(a.getMessage(), a.getOccurredAt())).toList();
-        return new DashboardDto(sales, count, products.count(), orderService.recent(8), methods, overview, recentActivity);
+        List<ShopOrder> allOrders = orders.findAllByOrderByCreatedAtDesc();
+        long activeOrders = allOrders.stream().filter(order -> !List.of("COMPLETED", "CANCELLED").contains(order.getStatus())).count();
+        long pendingOrders = allOrders.stream().filter(order -> List.of("PENDING_CONFIRMATION", "PENDING", "PENDING_PAYMENT").contains(order.getStatus())).count();
+        long completedOrders = allOrders.stream().filter(order -> "COMPLETED".equals(order.getStatus())).count();
+        List<Product> catalog = products.findAll();
+        long lowStockProducts = catalog.stream().filter(product -> product.getStockQuantity() != null
+            && product.getStockQuantity() > 0 && product.getStockQuantity() <= product.getReorderLevel()).count();
+        long noStockProducts = catalog.stream().filter(product -> product.getStockQuantity() != null && product.getStockQuantity() == 0).count();
+        return new DashboardDto(sales, count, products.count(), List.of(), methods, overview, recentActivity,
+            activeOrders, pendingOrders, completedOrders, lowStockProducts, noStockProducts);
     }
 
     @Transactional(readOnly = true)

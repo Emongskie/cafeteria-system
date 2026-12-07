@@ -276,6 +276,12 @@ public class OrderService {
         return orders.findAllByOrderByCreatedAtDesc().stream().map(order -> dto(order, payments.findByOrder_OrderNumber(order.getOrderNumber()).orElse(null))).toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<OrderDto> completedHistory() {
+        return orders.findAllByOrderByCreatedAtDesc().stream().filter(order -> "COMPLETED".equals(order.getStatus()))
+            .map(order -> dto(order, payments.findByOrder_OrderNumber(order.getOrderNumber()).orElse(null))).toList();
+    }
+
     @Transactional
     public void deleteOrder(String orderNumber) {
         ShopOrder order = orders.findByOrderNumber(orderNumber).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));

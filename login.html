@@ -5,20 +5,20 @@
   <meta name="theme-color" content="#21110c"><link rel="icon" href="/kapeng-barako-logo.png" type="image/png"><link rel="apple-touch-icon" href="/kapeng-barako-logo.png">
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/login.css"><title>Owner sign in | Kapeng Barako</title>
+  <link rel="stylesheet" href="/splash.css"><link rel="stylesheet" href="/login.css"><title>Owner Workspace | Kapeng Barako</title>
 </head>
 <body class="login-page">
   <main class="login-shell">
     <section class="login-story">
       <a class="login-brand" href="/"><img src="/kapeng-barako-logo.png" alt="Kapeng Barako coffee emblem" width="58" height="58"><span><b>Kapeng Barako</b><small>OWNER WORKSPACE</small></span></a>
       <div class="login-copy"><span class="login-kicker"><i></i> FOR THE PEOPLE BEHIND THE POUR</span><h1>Good things<br>start <em>behind the bar.</em></h1><p>Step into your workspace to care for the menu, the orders, and the little details that make every cup feel like home.</p><span class="login-tagline">Para sa puso mong ginago.</span></div>
-      <div class="login-photo"><img src="https://images.unsplash.com/photo-1442512595331-e89e73853f31?auto=format&fit=crop&w=1400&q=85" alt="Coffee being prepared at a cafe"><div class="login-photo-shade"></div><span>FRESHLY BREWED · ANTIPOLO ROOTED</span></div>
+      <div class="login-photo"><img src="https://images.unsplash.com/photo-1442512595331-e89e73853f31?auto=format&fit=crop&w=1400&q=85" alt="Coffee being prepared at a cafe"><div class="login-photo-shade"></div><span>“Every cup brings a little comfort.”</span></div>
       <div class="login-footer">Kapeng Barako <span>·</span> Every cup tells a story.</div>
     </section>
     <section class="login-form-side">
       <a href="/" class="back-to-shop">← Back to the shop</a>
       <div class="login-form-card">
-        <div class="login-icon"><img id="login-logo-image" src="/kapeng-barako-logo.png" alt="Kapeng Barako logo" width="58" height="58" draggable="false"></div><span class="section-kicker">WELCOME BACK</span><h2>Owner sign in</h2><p class="login-subtitle">Your coffee shop is ready when you are.</p>
+        <div class="login-icon"><img id="login-logo-image" src="/kapeng-barako-logo.png" alt="Kapeng Barako logo" width="58" height="58" draggable="false"></div><span class="section-kicker">WELCOME BACK</span><h2>Owner Workspace</h2><p class="login-subtitle">Your coffee shop is ready when you are.</p>
         <div class="login-error" id="login-error" role="alert"></div>
         <form id="owner-login" action="/login" method="post">
           <input type="hidden" name="_csrf" id="csrf-token">
@@ -26,11 +26,15 @@
           <label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required>
           <button class="login-submit" id="login-submit" type="submit" disabled>Sign in to workspace <span>↗</span></button>
         </form>
-        <small class="login-footnote">Secure owner access · Kapeng Barako</small>
+        <small class="login-footnote">Secure Owner Workspace access · Kapeng Barako</small>
+        <p class="login-account-help">New staff member? <a href="#staff-account-info">Request workspace access</a></p>
+        <p class="login-account-info" id="staff-account-info">For your security, the owner creates and activates staff accounts from Workspace Settings.</p>
       </div>
       <div class="login-bottom-note">A calm space to keep good coffee moving.</div>
     </section>
   </main>
+  <div class="brand-splash" id="brand-splash" hidden role="status" aria-live="polite" aria-label="Loading Kapeng Barako"><img src="/kapeng-barako-logo.png" alt="Kapeng Barako"><span class="brand-splash-spinner" aria-hidden="true"></span><p>Brewing a little comfort…</p></div>
+  <script src="/splash.js"></script>
   <script src="/login.js"></script>
 </body>
 </html>

@@ -1,0 +1,9 @@
+.brand-splash{position:fixed;inset:0;z-index:10000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:#25130d;color:#f8eee4;opacity:1;transition:opacity .24s ease;}
+.brand-splash[hidden]{display:none}
+.brand-splash.is-leaving{opacity:0;pointer-events:none}
+.brand-splash>img{display:block;width:min(220px,54vw);height:min(220px,54vw);object-fit:contain;filter:drop-shadow(0 15px 28px #05030270);animation:splashLogoIn .55s cubic-bezier(.2,.7,.3,1) both}
+.brand-splash-spinner{width:32px;height:32px;border:2px solid #c69a6a55;border-top-color:#d7ad82;border-radius:50%;animation:splashSpin .95s linear infinite}
+.brand-splash>p{margin:0;color:#d5b493;font:italic 15px 'Playfair Display',Georgia,serif;letter-spacing:.2px}
+@keyframes splashSpin{to{transform:rotate(360deg)}}
+@keyframes splashLogoIn{from{opacity:0;transform:translateY(8px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(prefers-reduced-motion:reduce){.brand-splash,.brand-splash>img{transition:none;animation:none}.brand-splash-spinner{animation:none}}

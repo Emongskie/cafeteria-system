@@ -1,5 +1,5 @@
 const $ = selector => document.querySelector(selector);
-const state = { products: [], orders: [], dashboard: null, profile: null, settings: null, payments: [], supplies: [], customers: [], bestSeller: null, customerPage: 1, customerPageSize: 20, customerQuery: "", customerSort: "newest", orderFilter: "ALL", knownOrders: new Set(), knownPayments: new Map(), knownInventoryAlerts: new Map(), initialOrdersLoaded: false };
+const state = { workspace: null, staffAccounts: [], products: [], orders: [], dashboard: null, profile: null, settings: null, payments: [], supplies: [], customers: [], bestSeller: null, customerPage: 1, customerPageSize: 20, customerQuery: "", customerSort: "newest", orderFilter: "ALL", knownOrders: new Set(), knownPayments: new Map(), knownInventoryAlerts: new Map(), initialOrdersLoaded: false };
 const money = value => new Intl.NumberFormat("en-PH", { style:"currency", currency:"PHP" }).format(Number(value || 0));
 const dateTime = value => value ? new Intl.DateTimeFormat("en-PH", { dateStyle:"medium", timeStyle:"short", timeZone:"Asia/Manila" }).format(new Date(value)) + " PHT" : "—";
 const todayPht = () => new Intl.DateTimeFormat("en-CA", { timeZone:"Asia/Manila", year:"numeric", month:"2-digit", day:"2-digit" }).format(new Date());
@@ -14,6 +14,21 @@ function animateStat(el,value,format=String){
   el._counterFrame=requestAnimationFrame(tick);
 }
 let redirecting = false;
+const permissionByView = { overview:"DASHBOARD", orders:"ORDERS", history:"HISTORY", products:"PRODUCTS", inventory:"INVENTORY", supplies:"SUPPLIES", reports:"REPORTS", customers:"CUSTOMERS", settings:"SETTINGS", account:"ACCOUNT" };
+const permissionLabels = { DASHBOARD:"Dashboard", ORDERS:"Orders", HISTORY:"Order history", PRODUCTS:"Products", INVENTORY:"Inventory", SUPPLIES:"Supplies", REPORTS:"Sales reports", CUSTOMERS:"Customers", SETTINGS:"Settings", ACCOUNT:"Account security" };
+function hasPermission(permission) { return permission === "ACCOUNT" || state.workspace?.role === "OWNER" || !!state.workspace?.permissions?.includes(permission); }
+function closeMobileMenu() {
+  document.body.classList.remove("mobile-nav-open");
+  const button=$("#mobile-menu-button"),backdrop=$("#mobile-nav-backdrop");
+  if(button)button.setAttribute("aria-expanded","false");
+  if(backdrop)backdrop.hidden=true;
+}
+function openMobileMenu(open) {
+  document.body.classList.toggle("mobile-nav-open",open);
+  const button=$("#mobile-menu-button"),backdrop=$("#mobile-nav-backdrop");
+  if(button)button.setAttribute("aria-expanded",String(open));
+  if(backdrop)backdrop.hidden=!open;
+}
 async function api(path, options = {}) {
   const method = (options.method || "GET").toUpperCase();
   const headers = new Headers(options.headers || {});
@@ -61,30 +76,52 @@ function badge(value) { const slug=String(value||"pending").toLowerCase().replac
 let viewTransitionAnimation=null;
 function setView(view) {
   const target=$("#"+view+"-view");if(!target)return;
+  if(!hasPermission(permissionByView[view])){toast("Your workspace account does not have access to this section.");closeMobileMenu();return;}
   const changed=target.classList.contains("hidden");
   document.querySelectorAll(".view").forEach(section=>section.classList.toggle("hidden",section!==target));
   document.querySelectorAll(".nav-link[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view===view));
-  $("#crumb-view").textContent=({overview:"Dashboard",orders:"Orders",history:"Order history",products:"Products",inventory:"Inventory",supplies:"Supplies",reports:"Sales reports",customers:"Customers",settings:"Settings"})[view]||"Dashboard";
+  $("#crumb-view").textContent=({overview:"Dashboard",orders:"Orders",history:"Order history",products:"Products",inventory:"Inventory",supplies:"Supplies",reports:"Sales reports",customers:"Customers",settings:"Settings",account:"Account Security"})[view]||"Dashboard";
   if(viewTransitionAnimation){viewTransitionAnimation.cancel();viewTransitionAnimation=null;}
   if(changed&&!window.matchMedia("(prefers-reduced-motion: reduce)").matches){
     viewTransitionAnimation=target.animate([{opacity:.45,transform:"translateY(9px)"},{opacity:1,transform:"translateY(0)"}],{duration:250,easing:"cubic-bezier(.2,.7,.3,1)"});
     viewTransitionAnimation.onfinish=()=>{viewTransitionAnimation=null;};
   }
   history.replaceState({}, "", "#"+view);
+  closeMobileMenu();
 }
 function renderProfile() {
   if(!state.profile)return;
-  $("#owner-name").textContent=state.profile.name; $("#welcome-owner").textContent=state.profile.name.split(/\s+/)[0];
+  const identity=state.workspace?.role==="OWNER"?state.profile.name:state.workspace?.username||state.profile.name;
+  $("#owner-name").textContent=identity; $("#welcome-owner").textContent=identity.split(/[\s._-]+/)[0];
   const savedPhoto=state.profile.photoUrl||"",hasOwnerPortrait=!!savedPhoto&&!savedPhoto.includes("/icon.svg")&&!savedPhoto.includes("/logo-coffee-icon.png")&&!savedPhoto.includes("/kapeng-barako-logo.png");$("#owner-avatar").src=hasOwnerPortrait?savedPhoto:"/kapeng-barako-logo.png";$("#owner-avatar").classList.toggle("brand-avatar",!hasOwnerPortrait);$("#owner-avatar").parentElement.classList.toggle("brand-avatar",!hasOwnerPortrait);$("#owner-avatar").alt=hasOwnerPortrait?state.profile.name+" profile":"Kapeng Barako logo";
   $("#profile-name").value=state.profile.name; $("#profile-tagline").value=state.profile.tagline;
   $("#footer-location").textContent=state.settings?.location||state.profile.location||"Antipolo City, Rizal, Philippines";
   if(state.settings){
-    $("#shop-name-setting").value=state.settings.shopName;$("#business-location-setting").value=state.settings.location;
+    $("#business-location-setting").value=state.settings.location;
     $("#business-telephone-setting").value=state.settings.telephone;$("#business-mobile-setting").value=state.settings.mobile;
     $("#business-days-setting").value=state.settings.businessDays;$("#business-hours-setting").value=state.settings.businessHours;
     $("#notify-low-stock").checked=state.settings.lowStockNotifications;$("#notify-out-of-stock").checked=state.settings.outOfStockNotifications;
     $("#notify-new-orders").checked=state.settings.newOrderNotifications;$("#notify-payments").checked=state.settings.paymentNotifications;
   }
+}
+function applyWorkspaceAccess() {
+  if(!state.workspace)return;
+  const owner=state.workspace.role==="OWNER";
+  $("#owner-name").textContent=state.workspace.username;
+  $("#workspace-role-label").textContent=owner?"Owner":"Staff";
+  $("#welcome-owner").textContent=state.workspace.username.split(/[\s._-]+/)[0];
+  $("#account-current-username").value=state.workspace.username;
+  document.querySelectorAll("[data-permission]").forEach(element=>{
+    const allowed=hasPermission(element.dataset.permission);
+    element.classList.toggle("permission-hidden",!allowed);
+    if(element.matches(".nav-link"))element.hidden=!allowed;
+  });
+  $("#staff-account-card").hidden=!owner;
+  const requested=location.hash.replace(/^#/,"");
+  const firstAllowed=document.querySelector(".nav-link[data-view]:not([hidden])")?.dataset.view||"overview";
+  const initial=hasPermission(permissionByView[requested])?requested:firstAllowed;
+  setView(initial);
+  if(owner)loadStaffAccounts();
 }
 function inventoryItems(){
   return [...state.products.filter(p=>p.stockQuantity!=null).map(p=>({key:"product:"+p.id,name:p.name,quantity:Number(p.stockQuantity),reorder:Number(p.reorderLevel??5),kind:"product"})),...state.supplies.map(s=>({key:"supply:"+s.id,name:s.name,quantity:Number(s.quantity),reorder:Number(s.reorderAt??0),kind:"supply"}))];
@@ -96,20 +133,27 @@ function renderOverview() {
   const pending=state.orders.filter(o=>!["COMPLETED","CANCELLED"].includes(o.status));
   const active=state.orders.filter(o=>!["COMPLETED","CANCELLED"].includes(o.status));
   const completed=state.orders.filter(o=>o.status==="COMPLETED");
+  const dashboard=state.dashboard||{};
   const low=sortedInventoryAlerts();
   const lowProducts=state.products.filter(product=>product.stockQuantity!=null&&Number(product.stockQuantity)>0&&Number(product.stockQuantity)<=Number(product.reorderLevel??5));
   const noStockProducts=state.products.filter(product=>product.stockQuantity!=null&&Number(product.stockQuantity)===0);
-  const sales=paidCompleted.filter(o=>new Date(o.createdAt).toLocaleDateString("en-CA",{timeZone:"Asia/Manila"})===todayPht()).reduce((s,o)=>s+Number(o.total),0);
-  animateStat($("#sales-total"),Math.round(sales*100),value=>money(value/100)); animateStat($("#pending-orders"),active.length);
-  animateStat($("#low-stock-items"),lowProducts.length);animateStat($("#no-stock-items"),noStockProducts.length);animateStat($("#completed-orders"),completed.length);
-  $("#pending-order-count").textContent=pending.length;
-  $("#orders-active-count").textContent=pending.length;
-  $("#order-notice-title").textContent=pending.length?"You have received a new customer order!":"No new customer orders right now.";
+  const canSeeOrders=hasPermission("ORDERS");
+  const sales=canSeeOrders?paidCompleted.filter(o=>new Date(o.createdAt).toLocaleDateString("en-CA",{timeZone:"Asia/Manila"})===todayPht()).reduce((s,o)=>s+Number(o.total),0):Number(dashboard.salesToday||0);
+  const activeCount=canSeeOrders?active.length:Number(dashboard.activeOrders||0);
+  const pendingCount=canSeeOrders?pending.length:Number(dashboard.pendingOrders||0);
+  const completedCount=canSeeOrders?completed.length:Number(dashboard.completedOrders||0);
+  const lowProductCount=state.products.length?lowProducts.length:Number(dashboard.lowStockProducts||0);
+  const noStockCount=state.products.length?noStockProducts.length:Number(dashboard.noStockProducts||0);
+  animateStat($("#sales-total"),Math.round(sales*100),value=>money(value/100)); animateStat($("#pending-orders"),activeCount);
+  animateStat($("#low-stock-items"),lowProductCount);animateStat($("#no-stock-items"),noStockCount);animateStat($("#completed-orders"),completedCount);
+  $("#pending-order-count").textContent=pendingCount;
+  $("#orders-active-count").textContent=pendingCount;
+  $("#order-notice-title").textContent=pendingCount?"You have received a new customer order!":"No new customer orders right now.";
   $("#stock-list").innerHTML=low.length?low.slice(0,8).map(item=>'<div class="stock-entry"><span><b>'+escapeHtml(item.name)+'</b><small>'+escapeHtml(item.kind==='supply'?'Supply':'Product')+'</small></span><b class="stock-alert-badge '+(item.quantity===0?'danger':'warning')+'">'+item.quantity+' left · '+inventoryStatus(item)+'</b></div>').join(""):'<div class="empty-inline">No low-stock or out-of-stock alerts.</div>';
   $("#payment-list").innerHTML=state.payments.length?state.payments.slice(0,6).map(p=>'<div class="payment-row"><span><b>'+escapeHtml(p.orderNumber)+'</b><small>'+methodName(p.method)+' · '+(p.simulated?"Simulated result · no charge or transfer":p.method==="CASH"?"Owner confirmation":escapeHtml(p.providerPaymentId||p.providerSessionId||"Reference pending"))+'</small></span>'+badge(p.status)+'<strong>'+money(p.amount)+'</strong></div>').join(""):'<div class="empty-inline">Payment records will appear here.</div>';
   const activities=state.dashboard?.recentActivities||[];
   $("#activity-list").innerHTML=activities.length?activities.slice(0,6).map(a=>'<div class="activity-entry"><b>'+escapeHtml(a.message)+'</b><small>'+dateTime(a.occurredAt)+'</small></div>').join(""):'<div class="empty-inline">No recent activity.</div>';
-  renderOrderQueue();
+  if(hasPermission("ORDERS"))renderOrderQueue();
 }
 function renderOrderQueue(){
   const queue=state.orders.filter(o=>!["COMPLETED","CANCELLED"].includes(o.status));
@@ -182,19 +226,30 @@ async function openCustomer(customerId) {
 }
 async function loadEverything({announce=false}={}) {
   try {
+    const canProducts=hasPermission("PRODUCTS")||hasPermission("INVENTORY");
+    const canOrders=hasPermission("ORDERS")||hasPermission("HISTORY");
+    const canPayments=hasPermission("ORDERS");
     const [products,orders,profile,dashboard,payments,supplies,customers,settings]=await Promise.all([
-      api("/products?includeUnavailable=true"),api("/orders"),api("/profile"),api("/dashboard"),api("/payments"),api("/supplies"),api("/customers"),api("/settings")
+      canProducts?api("/products?includeUnavailable=true"):Promise.resolve([]),
+      hasPermission("ORDERS")?api("/orders"):hasPermission("HISTORY")?api("/order-history"):Promise.resolve([]),
+      hasPermission("SETTINGS")?api("/profile"):Promise.resolve(null),
+      hasPermission("DASHBOARD")?api("/dashboard"):Promise.resolve(null),
+      canPayments?api("/payments"):Promise.resolve([]),
+      hasPermission("SUPPLIES")||hasPermission("INVENTORY")?api("/supplies"):Promise.resolve([]),
+      hasPermission("CUSTOMERS")?api("/customers"):Promise.resolve([]),
+      hasPermission("SETTINGS")?api("/settings"):Promise.resolve(null)
     ]);
     const previousOrders=state.knownOrders, previousPayments=state.knownPayments, previousAlerts=state.knownInventoryAlerts;
     const nextAlerts=new Map([...products.filter(p=>p.stockQuantity!=null).map(p=>({key:"product:"+p.id,name:p.name,quantity:Number(p.stockQuantity),reorder:Number(p.reorderLevel??5)})),...supplies.map(s=>({key:"supply:"+s.id,name:s.name,quantity:Number(s.quantity),reorder:Number(s.reorderAt??0)}))].map(item=>[item.key,item.quantity===0?"NO_STOCK":item.quantity<=item.reorder?"LOW_STOCK":"IN_STOCK"]));
     const nextPayments=new Map(payments.map(p=>[p.orderNumber,p.status]));
     if(announce&&state.initialOrdersLoaded){
-      if(settings.newOrderNotifications)orders.filter(o=>!previousOrders.has(o.orderNumber)&&["PENDING_CONFIRMATION","PENDING","PENDING_PAYMENT"].includes(o.status)).forEach(o=>toast("New order "+o.orderNumber+" · "+money(o.total)));
-      if(settings.paymentNotifications)payments.filter(p=>previousPayments.has(p.orderNumber)&&previousPayments.get(p.orderNumber)!==p.status).forEach(p=>toast("Payment update · "+p.orderNumber+" · "+statusName(p.status)));
-      for(const [key,status] of nextAlerts){const old=previousAlerts.get(key);if(old!==status&&((status==="NO_STOCK"&&settings.outOfStockNotifications)||(status==="LOW_STOCK"&&settings.lowStockNotifications))){const item=[...products.map(p=>({key:"product:"+p.id,name:p.name,quantity:p.stockQuantity})),...supplies.map(s=>({key:"supply:"+s.id,name:s.name,quantity:s.quantity}))].find(value=>value.key===key);if(item)toast(item.name+" · "+item.quantity+" left · "+statusName(status));}}
+      if(settings?.newOrderNotifications)orders.filter(o=>!previousOrders.has(o.orderNumber)&&["PENDING_CONFIRMATION","PENDING","PENDING_PAYMENT"].includes(o.status)).forEach(o=>toast("New order "+o.orderNumber+" · "+money(o.total)));
+      if(settings?.paymentNotifications)payments.filter(p=>previousPayments.has(p.orderNumber)&&previousPayments.get(p.orderNumber)!==p.status).forEach(p=>toast("Payment update · "+p.orderNumber+" · "+statusName(p.status)));
+      for(const [key,status] of nextAlerts){const old=previousAlerts.get(key);if(old!==status&&((status==="NO_STOCK"&&settings?.outOfStockNotifications)||(status==="LOW_STOCK"&&settings?.lowStockNotifications))){const item=[...products.map(p=>({key:"product:"+p.id,name:p.name,quantity:p.stockQuantity})),...supplies.map(s=>({key:"supply:"+s.id,name:s.name,quantity:s.quantity}))].find(value=>value.key===key);if(item)toast(item.name+" · "+item.quantity+" left · "+statusName(status));}}
     }
     state.products=products;state.orders=orders;state.profile=profile;state.dashboard=dashboard;state.payments=payments;state.supplies=supplies;state.customers=customers;state.settings=settings;
     state.knownOrders=new Set(orders.map(o=>o.orderNumber));state.knownPayments=nextPayments;state.knownInventoryAlerts=nextAlerts;state.initialOrdersLoaded=true;
+    if(profile)state.workspace.displayName=profile.name;
     renderProfile();renderOverview();renderOrders();renderProducts();renderSupplies();renderCustomers();renderAnalytics();
   } catch(error) { toast(error.message); }
 }
@@ -203,8 +258,9 @@ function openOrder(orderNumber) {
   $("#order-dialog-title").textContent="Order "+o.orderNumber;
   const paid=o.paymentStatus==="PAID";
   $("#order-detail-body").innerHTML='<dl class="detail-list"><dt>Customer</dt><dd>'+escapeHtml(o.customerName||"Customer")+'</dd><dt>Contact number</dt><dd>'+escapeHtml(o.contactNumber||"—")+'</dd><dt>Order date</dt><dd>'+dateTime(o.createdAt)+'</dd><dt>Payment method / status</dt><dd>'+methodName(o.paymentMethod)+' · '+badge(o.paymentStatus)+(o.simulated?'<br><small>Simulated result; no money was charged or transferred.</small>':'')+'</dd><dt>Order status</dt><dd>'+badge(o.status)+'</dd>'+(o.customerReportedNotReceived?'<dt>Pickup follow-up</dt><dd>Customer reported that this order was not received. Please contact them or resolve at the counter.</dd>':'')+(o.customerReceivedAt?'<dt>Customer response</dt><dd>'+dateTime(o.customerReceivedAt)+'</dd>':'')+'<dt>Items</dt><dd>'+o.items.map(i=>escapeHtml(i.name)+" · "+escapeHtml(i.size)+" · "+i.quantity+" × "+money(i.unitPrice)+" = "+money(i.lineTotal)).join("<br>")+'</dd><dt>Subtotal</dt><dd>'+money(o.total)+'</dd><dt>Total</dt><dd>'+money(o.total)+'</dd><dt>Customer instructions</dt><dd>'+escapeHtml(o.instructions||"None")+'</dd>'+(o.voidReason?'<dt>Cancellation reason</dt><dd>'+escapeHtml(o.voidReason)+'</dd>':'')+'</dl><div class="detail-actions">'+(paid?'<a class="table-action" href="/api/orders/'+encodeURIComponent(o.orderNumber)+'/receipt" target="_blank" rel="noopener">Download PDF receipt</a>':'')+'<button class="table-action" data-print-order="'+escapeHtml(o.orderNumber)+'">Print order details</button></div>';
+  if(!hasPermission("ORDERS")){const receiptLink=$("#order-detail-body").querySelector('a[href*="/api/orders/"]');if(receiptLink)receiptLink.href="/api/order-history/"+encodeURIComponent(o.orderNumber)+"/receipt";}
   $("#order-status-actions").replaceChildren();
-  $("#order-delete-slot").innerHTML='<button class="table-action danger" type="button" data-delete-order="'+escapeHtml(o.orderNumber)+'">Delete Order</button><small>Deleting the order also removes its payment record and generated receipt.</small>';
+  $("#order-delete-slot").innerHTML=hasPermission("ORDERS")?'<button class="table-action danger" type="button" data-delete-order="'+escapeHtml(o.orderNumber)+'">Delete Order</button><small>Deleting the order also removes its payment record and generated receipt.</small>':'';
   $("#order-dialog").showModal();
 }
 function editProduct(product=null) {
@@ -308,6 +364,8 @@ $("#confirm-cancel").addEventListener("click",()=>$("#confirm-dialog").close("ca
 $("#confirm-close").addEventListener("click",()=>$("#confirm-dialog").close("cancel"));
 $("#confirm-dialog").addEventListener("close",()=>{const resolve=confirmationResolver;confirmationResolver=null;confirmationWork=null;const button=$("#confirm-accept");button.disabled=false;if(resolve)resolve($("#confirm-dialog").returnValue==="confirm");});
 document.addEventListener("click",async event=>{
+  if(event.target.closest("#mobile-menu-button")){openMobileMenu(!document.body.classList.contains("mobile-nav-open"));return;}
+  if(event.target=== $("#mobile-nav-backdrop")){closeMobileMenu();return;}
   const verifyPayment=event.target.closest("[data-verify-payment]");
   if(verifyPayment){const button=verifyPayment;button.disabled=true;try{await api("/orders/"+encodeURIComponent(button.dataset.verifyPayment)+"/payment/verify",{method:"POST"});await loadEverything();toast("Payment marked Paid after owner verification.");}catch(error){button.disabled=false;toast(error.message);}return;}
   const confirmOrder=event.target.closest("[data-confirm-order]");
@@ -334,6 +392,8 @@ document.addEventListener("click",async event=>{
   if(ready){ready.disabled=true;try{await updateOrderStatus(ready.dataset.readyOrder,"READY_TO_SERVE",null);toast("Customer notified that the order is ready to serve.");}catch(e){ready.disabled=false;toast(e.message);}return;}
   const cash=event.target.closest("[data-confirm-cash]");
   if(cash){cash.disabled=true;try{await api("/orders/"+encodeURIComponent(cash.dataset.confirmCash)+"/payment/confirm",{method:"POST"});$("#order-dialog").close();await loadEverything();toast("Cash payment marked Paid.");}catch(e){cash.disabled=false;toast(e.message);}return;}
+  const staffEdit=event.target.closest("[data-staff-edit]");if(staffEdit){openStaffEditor(Number(staffEdit.dataset.staffEdit));return;}
+  const staffStatus=event.target.closest("[data-staff-enabled]");if(staffStatus){const id=Number(staffStatus.dataset.staffId),enabled=staffStatus.dataset.staffEnabled==="true";if(!window.confirm(enabled?"Activate this staff account?":"Deactivate this staff account?"))return;staffStatus.disabled=true;try{await api("/workspace/accounts/"+id+"/status",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({enabled})});await loadStaffAccounts();toast(enabled?"Staff account activated.":"Staff account deactivated.");}catch(error){staffStatus.disabled=false;toast(error.message);}return;}
   const nav=event.target.closest("[data-view]");if(nav){setView(nav.dataset.view);return;}
   const analyticsPeriod=event.target.closest("[data-analytics-period]");if(analyticsPeriod){document.querySelectorAll("[data-analytics-period]").forEach(button=>button.classList.toggle("active",button===analyticsPeriod));renderSalesChart();return;}
   const jump=event.target.closest("[data-jump]");if(jump){setView(jump.dataset.jump);return;}
@@ -355,6 +415,59 @@ document.addEventListener("click",async event=>{
   if(event.target.closest("#refresh-orders")){try{const orders=await api("/orders");state.orders=orders;renderOrders();renderOverview();toast("Orders refreshed.");}catch(e){toast(e.message);}}
   if(event.target.closest("#run-report")){try{await runReport();}catch(e){toast(e.message);}}
   if(event.target.closest("[data-close]"))$("#"+event.target.closest("[data-close]").dataset.close).close();
+});
+function renderStaffAccounts(accounts) {
+  const list=$("#staff-account-list");
+  list.innerHTML=accounts.length?accounts.map(account=>'<article class="staff-account-row"><div><b>'+escapeHtml(account.username)+'</b><small>Created '+dateTime(account.createdAt)+'</small></div>'+badge(account.enabled?"ACTIVE":"INACTIVE")+'<div class="staff-row-actions"><button class="table-action" type="button" data-staff-edit="'+account.id+'">Manage</button><button class="table-action" type="button" data-staff-id="'+account.id+'" data-staff-enabled="'+(!account.enabled)+'">'+(account.enabled?"Deactivate":"Activate")+'</button></div><small class="staff-permission-summary">'+(account.permissions||[]).map(permission=>escapeHtml(permissionLabels[permission]||permission)).join(" · ")+'</small></article>').join(""):'<p class="subtitle">No staff accounts yet. Create one above; only the Owner can issue staff access.</p>';
+}
+async function loadStaffAccounts() {
+  if(state.workspace?.role!=="OWNER")return;
+  try{state.staffAccounts=await api("/workspace/accounts");renderStaffAccounts(state.staffAccounts);}
+  catch(error){$("#staff-account-list").innerHTML='<p class="form-message">'+escapeHtml(error.message)+'</p>';}
+}
+function openStaffEditor(id) {
+  const account=state.staffAccounts.find(row=>Number(row.id)===Number(id));if(!account)return;
+  $("#staff-edit-id").value=String(id);$("#staff-permissions-title").textContent="Manage "+account.username;
+  const fieldset=$("#staff-edit-permissions");fieldset.querySelectorAll("label").forEach(label=>label.remove());
+  WorkspacePermissionsList.forEach(permission=>{const label=document.createElement("label"),input=document.createElement("input");input.type="checkbox";input.value=permission;input.dataset.editPermission="";input.checked=(account.permissions||[]).includes(permission);label.append(input,document.createTextNode(" "+permissionLabels[permission]));fieldset.append(label);});
+  $("#staff-reset-password").value="";$("#staff-reset-confirm-password").value="";$("#staff-edit-message").textContent="";$("#staff-permissions-dialog").showModal();
+}
+const WorkspacePermissionsList=["DASHBOARD","ORDERS","HISTORY","PRODUCTS","INVENTORY","SUPPLIES","REPORTS","CUSTOMERS","SETTINGS"];
+$("#create-staff-form").addEventListener("submit",async event=>{
+  event.preventDefault();const form=event.currentTarget,message=$("#staff-create-message"),button=form.querySelector('button[type="submit"]');message.textContent="";if(!form.reportValidity())return;
+  const permissions=[...form.querySelectorAll('input[name="staff-permission"]:checked')].map(input=>input.value);
+  if(!permissions.length){message.textContent="Choose at least one page permission.";return;}
+  button.disabled=true;
+  try{await api("/workspace/accounts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:$("#staff-new-username").value.trim(),password:$("#staff-new-password").value,confirmPassword:$("#staff-confirm-password").value,permissions})});form.reset();await loadStaffAccounts();message.textContent="Staff account created and active.";toast("Staff account created.");}
+  catch(error){message.textContent=error.message;}
+  finally{button.disabled=false;}
+});
+$("#staff-permissions-form").addEventListener("submit",async event=>{
+  event.preventDefault();const button=event.submitter||event.currentTarget.querySelector('button[type="submit"]'),id=Number($("#staff-edit-id").value),permissions=[...document.querySelectorAll("[data-edit-permission]:checked")].map(input=>input.value);
+  if(!permissions.length){$("#staff-edit-message").textContent="Choose at least one page permission.";return;}button.disabled=true;
+  try{await api("/workspace/accounts/"+id+"/permissions",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({permissions})});$("#staff-permissions-dialog").close();await loadStaffAccounts();toast("Staff permissions updated.");}
+  catch(error){$("#staff-edit-message").textContent=error.message;}
+  finally{button.disabled=false;}
+});
+$("#staff-reset-password-button").addEventListener("click",async event=>{
+  const button=event.currentTarget,id=Number($("#staff-edit-id").value),password=$("#staff-reset-password").value,confirmPassword=$("#staff-reset-confirm-password").value;
+  if(password.length<12||password!==confirmPassword){$("#staff-edit-message").textContent="Enter matching passwords with at least 12 characters.";return;}
+  button.disabled=true;
+  try{await api("/workspace/accounts/"+id+"/password",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({password,confirmPassword})});$("#staff-reset-password").value="";$("#staff-reset-confirm-password").value="";$("#staff-edit-message").textContent="Temporary password updated. The staff member must sign in again.";toast("Staff password reset.");}
+  catch(error){$("#staff-edit-message").textContent=error.message;}
+  finally{button.disabled=false;}
+});
+$("#change-username-form").addEventListener("submit",async event=>{
+  event.preventDefault();const form=event.currentTarget,message=$("#username-change-message"),button=event.submitter||form.querySelector('button[type="submit"]');message.textContent="";if(!form.reportValidity())return;button.disabled=true;
+  try{await api("/workspace/me/username",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({currentPassword:$("#username-current-password").value,newUsername:$("#account-new-username").value.trim()})});location.replace("/login?credentials=updated");}
+  catch(error){message.textContent=error.message;button.disabled=false;}
+});
+$("#change-password-form").addEventListener("submit",async event=>{
+  event.preventDefault();const form=event.currentTarget,message=$("#password-change-message"),button=event.submitter||form.querySelector('button[type="submit"]');message.textContent="";if(!form.reportValidity())return;
+  const newPassword=$("#password-new-password").value,confirmPassword=$("#password-confirm-password").value;
+  if(newPassword!==confirmPassword){message.textContent="The new password and confirmation do not match.";return;}button.disabled=true;
+  try{await api("/workspace/me/password",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({currentPassword:$("#password-current-password").value,newPassword,confirmPassword})});location.replace("/login?credentials=updated");}
+  catch(error){message.textContent=error.message;button.disabled=false;}
 });
 $("#customer-search").addEventListener("input",event=>{state.customerQuery=event.target.value;state.customerPage=1;renderCustomers();});
 $("#customer-sort").addEventListener("change",event=>{state.customerSort=event.target.value;state.customerPage=1;renderCustomers();});
@@ -407,7 +520,7 @@ $("#profile-form").addEventListener("submit",async event=>{
 });
 $("#settings-form").addEventListener("submit",async event=>{
   event.preventDefault();if(!await confirmAction("Save shop settings?","Save these shop details and notification preferences?","Yes, Save Settings"))return;const button=event.submitter;button.disabled=true;
-  try{state.settings=await api("/settings",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({shopName:$("#shop-name-setting").value.trim(),location:$("#business-location-setting").value.trim(),telephone:$("#business-telephone-setting").value.trim(),mobile:$("#business-mobile-setting").value.trim(),businessDays:$("#business-days-setting").value.trim(),businessHours:$("#business-hours-setting").value.trim(),lowStockNotifications:$("#notify-low-stock").checked,outOfStockNotifications:$("#notify-out-of-stock").checked,newOrderNotifications:$("#notify-new-orders").checked,paymentNotifications:$("#notify-payments").checked})});state.profile=await api("/profile",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:state.profile.name,tagline:state.profile.tagline,location:state.settings.location})});renderProfile();toast("Shop settings saved.");}catch(e){toast(e.message);}finally{button.disabled=false;}
+  try{state.settings=await api("/settings",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({shopName:"KAPENG BARAKO",location:$("#business-location-setting").value.trim(),telephone:$("#business-telephone-setting").value.trim(),mobile:$("#business-mobile-setting").value.trim(),businessDays:$("#business-days-setting").value.trim(),businessHours:$("#business-hours-setting").value.trim(),lowStockNotifications:$("#notify-low-stock").checked,outOfStockNotifications:$("#notify-out-of-stock").checked,newOrderNotifications:$("#notify-new-orders").checked,paymentNotifications:$("#notify-payments").checked})});state.profile=await api("/profile",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:state.profile.name,tagline:state.profile.tagline,location:state.settings.location})});renderProfile();toast("Shop settings saved.");}catch(e){toast(e.message);}finally{button.disabled=false;}
 });
 $("#export-orders").addEventListener("click",()=>{
   const completed=state.orders.filter(o=>o.status==="COMPLETED");
@@ -417,10 +530,16 @@ $("#export-orders").addEventListener("click",()=>{
 $("#theme-toggle").addEventListener("click",()=>{const next=document.documentElement.dataset.theme==="dark"?"light":"dark";document.documentElement.dataset.theme=next;localStorage.setItem("kapeng-owner-theme",next);});
 const saved=localStorage.getItem("kapeng-owner-theme")||"dark";document.documentElement.dataset.theme=saved;$("#theme-toggle").textContent=saved==="dark"?"☼":"☾";
 fetch("/api/csrf",{credentials:"same-origin"}).then(r=>r.json()).then(d=>$("#logout-csrf").value=d.token).catch(()=>{});
-$("#today-label").textContent=dateTime(new Date());
+const updateHeaderDate=()=>{$("#today-label").textContent=new Intl.DateTimeFormat("en-PH",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Manila"}).format(new Date());};
+updateHeaderDate();setInterval(updateHeaderDate,60_000);
 $("#report-from").value=todayPht();$("#report-to").value=todayPht();
-loadEverything().then(()=>runReport().catch(()=>{}));
-setInterval(()=>loadEverything({announce:true}),15000);
+async function initializeWorkspace(){
+  try{state.workspace=await api("/workspace/me");applyWorkspaceAccess();await loadEverything();if(hasPermission("REPORTS"))await runReport().catch(()=>{});}
+  catch(error){toast(error.message||"Could not load your workspace.");}
+}
+initializeWorkspace();
+setInterval(()=>{if(state.workspace){loadEverything({announce:true});if(hasPermission("REPORTS"))runReport().catch(()=>{});}},15000);
+document.addEventListener("keydown",event=>{if(event.key==="Escape")closeMobileMenu();});
 if("serviceWorker" in navigator){
   const hadController=!!navigator.serviceWorker.controller;
   const buildMarker=document.currentScript?.src||"app.js";

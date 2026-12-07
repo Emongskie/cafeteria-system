@@ -23,6 +23,8 @@ class StaticPageControllerTest {
         assertTrue(shop.getHeaders().getCacheControl().contains("no-cache"));
         assertTrue(owner.getHeaders().getCacheControl().contains("must-revalidate"));
         assertTrue(shopHtml.matches("(?s).*?/shop\\.js\\?v=[a-f0-9]{20}.*"));
+        assertTrue(shopHtml.matches("(?s).*?/splash\\.js\\?v=[a-f0-9]{20}.*"));
+        assertTrue(ownerHtml.matches("(?s).*?/splash\\.css\\?v=[a-f0-9]{20}.*"));
         assertTrue(shopHtml.matches("(?s).*?/pwa\\.js\\?v=[a-f0-9]{20}.*"));
         assertTrue(shopHtml.matches("(?s).*?/manifest\\.webmanifest\\?v=[a-f0-9]{20}.*"));
         assertTrue(shopHtml.matches("(?s).*?/kapeng-barako-logo\\.png\\?v=[a-f0-9]{20}.*"));

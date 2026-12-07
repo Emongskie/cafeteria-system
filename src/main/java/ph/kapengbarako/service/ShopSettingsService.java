@@ -28,7 +28,7 @@ public class ShopSettingsService {
     @Transactional
     public SettingsDto update(SettingsInput input) {
         ShopSettings saved=settings.findById(SETTINGS_ID).orElseGet(this::createDefault);
-        saved.update(input.shopName().trim(), input.location().trim(), input.telephone().trim(), input.mobile().trim(),
+        saved.update("KAPENG BARAKO", input.location().trim(), input.telephone().trim(), input.mobile().trim(),
             input.businessDays().trim(), input.businessHours().trim(), input.lowStockNotifications(),
             input.outOfStockNotifications(), input.newOrderNotifications(), input.paymentNotifications());
         activities.save(new ActivityLog("Updated shop and notification settings", Instant.now(clock)));
@@ -42,12 +42,12 @@ public class ShopSettingsService {
     }
 
     private ShopSettings createDefault() {
-        return settings.save(new ShopSettings("Kapeng Barako", "Antipolo City, Rizal, Philippines",
+        return settings.save(new ShopSettings("KAPENG BARAKO", "Antipolo City, Rizal, Philippines",
             "(02) 8123 4567", "09459608326", "Monday – Saturday", "8:00 AM – 8:00 PM"));
     }
 
     private static SettingsDto dto(ShopSettings s) {
-        return new SettingsDto(s.getShopName(),s.getOwnerName(),s.getLocation(),s.getTelephone(),s.getMobile(),s.getBusinessDays(),s.getBusinessHours(),
+        return new SettingsDto("KAPENG BARAKO",s.getOwnerName(),s.getLocation(),s.getTelephone(),s.getMobile(),s.getBusinessDays(),s.getBusinessHours(),
             s.isLowStockNotifications(),s.isOutOfStockNotifications(),s.isNewOrderNotifications(),s.isPaymentNotifications());
     }
 }

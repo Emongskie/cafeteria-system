@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public final class ApiDtos {
     private ApiDtos() {}
@@ -73,5 +74,24 @@ public final class ApiDtos {
     public record SalesPointDto(String label, BigDecimal total) {}
     public record DashboardDto(BigDecimal salesToday, long ordersToday, long totalProducts,
                                List<OrderDto> recentOrders, Map<String, BigDecimal> paymentBreakdown,
-                               List<SalesPointDto> salesOverview, List<ActivityDto> recentActivities) {}
+                               List<SalesPointDto> salesOverview, List<ActivityDto> recentActivities,
+                               long activeOrders, long pendingOrders, long completedOrders,
+                               long lowStockProducts, long noStockProducts) {}
+    public record WorkspaceIdentityDto(String username, String role, boolean enabled, Instant createdAt,
+                                       Set<String> permissions) {}
+    public record WorkspaceAccountDto(Long id, String username, String role, boolean enabled, Instant createdAt,
+                                      List<String> permissions) {}
+    public record CreateStaffAccountInput(@NotBlank @Size(max=40) String username,
+                                          @NotBlank @Size(max=72) String password,
+                                          @NotBlank @Size(max=72) String confirmPassword,
+                                          @NotEmpty Set<@NotBlank String> permissions) {}
+    public record WorkspaceAccountStatusInput(boolean enabled) {}
+    public record WorkspacePermissionsInput(@NotEmpty Set<@NotBlank String> permissions) {}
+    public record StaffPasswordResetInput(@NotBlank @Size(max=72) String password,
+                                          @NotBlank @Size(max=72) String confirmPassword) {}
+    public record ChangeUsernameInput(@NotBlank String currentPassword,
+                                      @NotBlank @Size(max=40) String newUsername) {}
+    public record ChangePasswordInput(@NotBlank String currentPassword,
+                                      @NotBlank @Size(max=72) String newPassword,
+                                      @NotBlank @Size(max=72) String confirmPassword) {}
 }

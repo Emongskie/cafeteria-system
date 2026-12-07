@@ -26,7 +26,7 @@ public class ProfileService {
     public OwnerDto get() { return dto(profiles.findById(1L).orElse(new OwnerProfile("Owner", "Para sa puso mong ginago.", "/kapeng-barako-logo.png"))); }
     public BusinessDto business() {
         var owner = get(); SettingsDto settings = shopSettings.get();
-        return new BusinessDto(settings.shopName(), owner.tagline(), settings.ownerName(), settings.location(), settings.telephone(),
+        return new BusinessDto("KAPENG BARAKO", owner.tagline(), settings.ownerName(), settings.location(), settings.telephone(),
             settings.mobile(), settings.businessDays(), settings.businessHours());
     }
     @Transactional

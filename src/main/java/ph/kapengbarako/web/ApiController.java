@@ -98,6 +98,7 @@ public class ApiController {
     @GetMapping("/customers") public List<ph.kapengbarako.dto.ApiDtos.CustomerDto> customers() { return orders.customers(); }
     @GetMapping("/customers/{customerId}") public ph.kapengbarako.dto.ApiDtos.CustomerDetailsDto customerDetails(@PathVariable Long customerId) { return orders.customerDetails(customerId); }
     @GetMapping("/orders") public List<OrderDto> orderList() { return orders.all(); }
+    @GetMapping("/order-history") public List<OrderDto> orderHistory() { return orders.completedHistory(); }
     @PostMapping("/public/orders") public OrderSubmissionDto createOrder(@Valid @RequestBody CreateOrderRequest request,
                                                                             @RequestHeader("Idempotency-Key") String requestKey) { return orders.submit(request, requestKey); }
     @GetMapping("/orders/{orderNumber}") public OrderDto getOrder(@PathVariable String orderNumber) { return orders.get(orderNumber); }
@@ -121,6 +122,12 @@ public class ApiController {
     @GetMapping("/orders/{orderNumber}/receipt")
     public ResponseEntity<byte[]> receipt(@PathVariable String orderNumber, @RequestParam(defaultValue="true") boolean download) {
         return receiptResponse(receipts.createPdf(orderNumber), orderNumber, download);
+    }
+    @GetMapping("/order-history/{orderNumber}/receipt")
+    public ResponseEntity<byte[]> completedHistoryReceipt(@PathVariable String orderNumber) {
+        OrderDto order = orders.get(orderNumber);
+        if (!"COMPLETED".equals(order.status())) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "Completed order not found");
+        return receiptResponse(receipts.createPdf(orderNumber), orderNumber, true);
     }
     private ResponseEntity<byte[]> receiptResponse(byte[] pdf, String orderNumber, boolean download) {
         String fileName = orderNumber.startsWith("Kapeng-Barako-") ? orderNumber + ".pdf" : "Kapeng-Barako-" + orderNumber + ".pdf";

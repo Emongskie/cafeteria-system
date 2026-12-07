@@ -12,6 +12,9 @@
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .menu-search{position:relative;width:min(440px,100%);margin:0 0 18px auto}
 .menu-search input{box-sizing:border-box;width:100%;height:44px;padding:0 44px 0 15px;border:1px solid #e3d6ca;border-radius:999px;background:#fffaf5;color:#352318;font:500 12px 'DM Sans',sans-serif;outline-color:#a67651;box-shadow:0 5px 18px #4a28190b}
+.menu-search input[type="search"]{-webkit-appearance:none;appearance:none}
+.menu-search input[type="search"]::-webkit-search-cancel-button,.menu-search input[type="search"]::-webkit-search-decoration,.menu-search input[type="search"]::-webkit-search-results-button,.menu-search input[type="search"]::-webkit-search-results-decoration{display:none;-webkit-appearance:none;appearance:none}
+.menu-search input[type="search"]::-ms-clear,.menu-search input[type="search"]::-ms-reveal{display:none;width:0;height:0}
 .menu-search button{position:absolute;right:7px;top:6px;width:32px;height:32px;border:0;border-radius:50%;background:#efe4d8;color:#654832;font-size:20px;line-height:1;cursor:pointer}
 .menu-search button[hidden]{display:none}
 .bag-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:9px 0 18px}
@@ -89,3 +92,17 @@
 .footer-actions .install-app svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 @media(max-width:780px){.shop-footer .footer-actions{width:100%;justify-content:flex-start;order:3}.shop-footer .footer-actions .install-app{min-width:132px}.shop-footer>small{order:4}}
 @media(max-width:450px){.shop-footer .footer-actions{gap:9px}}
+
+.install-help-dialog{width:min(440px,calc(100% - 32px));max-width:none;padding:0;border:1px solid #d8c3af;border-radius:20px;background:#fffaf5;color:#352318;box-shadow:0 24px 80px #1c0e0880}
+.install-help-dialog::backdrop{background:#1b100bb8;backdrop-filter:blur(3px)}
+.install-help-card{position:relative;padding:34px 30px 27px}
+.install-help-card .section-kicker{display:block;margin-bottom:11px;font-size:9px;letter-spacing:1.6px;color:#98724f}
+.install-help-card h2{max-width:320px;margin:0 0 12px;font:600 27px/1.15 'Playfair Display',Georgia,serif;color:#321e13}
+.install-help-card p{margin:0;color:#755c49;font-size:12px;line-height:1.65}
+.install-help-card ol{display:grid;gap:10px;padding-left:21px;margin:18px 0;color:#493426;font-size:12px;line-height:1.5}
+.install-help-card li::marker{color:#a67651;font-weight:700}
+.install-help-card .install-open-chrome{width:100%;margin:3px 0 13px}
+.install-help-card .install-open-chrome[hidden]{display:none}
+.install-help-card .install-help-note{font-size:10px;color:#8b7666}
+.install-help-card .dialog-close{position:absolute;right:15px;top:15px}
+@media(max-width:450px){.install-help-card{padding:33px 22px 23px}.install-help-card h2{font-size:24px}}
