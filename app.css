@@ -266,6 +266,13 @@ html[data-theme="dark"] .analytics-stats .stat-card b{color:var(--owner-ink)}
 .staff-permissions-dialog .permission-choice{grid-template-columns:repeat(2,minmax(0,1fr))}
 .staff-permissions-dialog form{gap:9px}
 .staff-permissions-dialog .secondary-button{min-height:38px;padding:0 14px}
+.staff-search-label{display:grid;gap:7px;max-width:440px;color:var(--muted);font-size:10px;font-weight:700}
+.staff-account-identity{min-width:0}
+.staff-account-row .staff-account-identity b{overflow-wrap:anywhere}
+.staff-recovery-setup-dialog{width:min(490px,calc(100% - 30px));max-height:min(90vh,760px);overflow:auto}
+.staff-recovery-setup-dialog form{gap:10px}
+.staff-recovery-setup-dialog p{color:var(--muted);font-size:11px;line-height:1.65}
+.staff-recovery-setup-dialog label{display:grid;gap:6px;color:var(--muted);font-size:10px;font-weight:700}
 html[data-theme="dark"] .mobile-menu-button{background:var(--owner-panel-raised);border-color:var(--owner-line);color:var(--owner-ink)}
 html[data-theme="dark"] .staff-account-row{border-color:var(--owner-line)}
 html[data-theme="dark"] .workspace-form-message,html[data-theme="dark"] .form-message{color:var(--owner-muted)}

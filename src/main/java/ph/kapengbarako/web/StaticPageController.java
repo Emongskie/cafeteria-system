@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class StaticPageController {
     private static final List<String> VERSIONED_ASSETS = List.of("app.css", "app.js", "shop.css", "shop.js", "splash.css", "splash.js",
-        "login.css", "login.js", "track.css", "track.js", "kapeng-barako-logo.png", "feedback-qr.png",
+        "login.css", "login.js", "staff-login.css", "staff-login.js", "track.css", "track.js", "kapeng-barako-logo.png", "feedback-qr.png",
         "icon.svg", "manifest.webmanifest", "pwa.js", "pwa-icon-192.png", "pwa-icon-512.png",
         "pwa-icon-maskable-192.png", "pwa-icon-maskable-512.png");
 
@@ -37,6 +37,11 @@ public class StaticPageController {
     @GetMapping(value = "/login.html", produces = MediaType.TEXT_HTML_VALUE)
     public ResponseEntity<byte[]> login(@RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String etag) throws IOException {
         return page("login.html", etag);
+    }
+
+    @GetMapping(value = "/staff-login.html", produces = MediaType.TEXT_HTML_VALUE)
+    public ResponseEntity<byte[]> staffLogin(@RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String etag) throws IOException {
+        return page("staff-login.html", etag);
     }
 
     @GetMapping(value = "/track.html", produces = MediaType.TEXT_HTML_VALUE)

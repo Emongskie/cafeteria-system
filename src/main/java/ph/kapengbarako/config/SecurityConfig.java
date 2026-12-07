@@ -1,6 +1,7 @@
 package ph.kapengbarako.config;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
@@ -21,6 +22,9 @@ import org.springframework.security.web.session.HttpSessionEventPublisher;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import ph.kapengbarako.security.WorkspaceAccountRefreshFilter;
+import ph.kapengbarako.security.AccountAttemptLimiter;
+import ph.kapengbarako.security.WorkspaceLoginRateLimitFilter;
+import ph.kapengbarako.security.StaffRecoverySetupFilter;
 
 @Configuration
 public class SecurityConfig {
@@ -33,9 +37,23 @@ public class SecurityConfig {
     @Bean
     HttpSessionEventPublisher httpSessionEventPublisher() { return new HttpSessionEventPublisher(); }
 
+    // These filters belong inside Spring Security, where the authenticated principal is available.
+    @Bean FilterRegistrationBean<WorkspaceAccountRefreshFilter> workspaceRefreshFilterRegistration(WorkspaceAccountRefreshFilter filter) {
+        var registration = new FilterRegistrationBean<>(filter); registration.setEnabled(false); return registration;
+    }
+    @Bean FilterRegistrationBean<WorkspaceLoginRateLimitFilter> workspaceLoginRateLimitRegistration(WorkspaceLoginRateLimitFilter filter) {
+        var registration = new FilterRegistrationBean<>(filter); registration.setEnabled(false); return registration;
+    }
+    @Bean FilterRegistrationBean<StaffRecoverySetupFilter> staffRecoverySetupRegistration(StaffRecoverySetupFilter filter) {
+        var registration = new FilterRegistrationBean<>(filter); registration.setEnabled(false); return registration;
+    }
+
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, SessionRegistry sessionRegistry,
-                                            WorkspaceAccountRefreshFilter accountRefreshFilter) throws Exception {
+                                            WorkspaceAccountRefreshFilter accountRefreshFilter,
+                                            WorkspaceLoginRateLimitFilter loginRateLimitFilter,
+                                            StaffRecoverySetupFilter recoverySetupFilter,
+                                            AccountAttemptLimiter attemptLimiter) throws Exception {
         CookieCsrfTokenRepository csrfRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
         csrfRepository.setCookiePath("/");
         http
@@ -44,9 +62,10 @@ public class SecurityConfig {
                 .ignoringRequestMatchers("/api/webhooks/**"))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/login", "/login/**").permitAll()
+                .requestMatchers("/staff-login", "/staff-login/**", "/staff-login.html", "/staff-login.css", "/staff-login.js").permitAll()
                 .requestMatchers(HttpMethod.GET, "/downloads/kapeng-barako.apk").permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/public/workspace/recover-username").permitAll()
-                .requestMatchers("/", "/index.html", "/app.js", "/app.css", "/sw.js", "/pwa.js", "/splash.js", "/splash.css", "/icon.svg", "/pwa-icon-192.png", "/pwa-icon-512.png", "/pwa-icon-maskable-192.png", "/pwa-icon-maskable-512.png", "/kapeng-barako-logo.png", "/feedback-qr.png", "/manifest.webmanifest", "/favicon.ico", "/login.html", "/login.css", "/login.js", "/shop.css", "/shop.js", "/track.html", "/track.css", "/track.js").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/public/staff/**").permitAll()
+                .requestMatchers("/", "/index.html", "/app.js", "/app.css", "/sw.js", "/pwa.js", "/splash.js", "/splash.css", "/icon.svg", "/pwa-icon-192.png", "/pwa-icon-512.png", "/pwa-icon-maskable-192.png", "/pwa-icon-maskable-512.png", "/kapeng-barako-logo.png", "/feedback-qr.png", "/manifest.webmanifest", "/favicon.ico", "/login.html", "/login.css", "/login.js", "/staff-login.html", "/staff-login.css", "/staff-login.js", "/shop.css", "/shop.js", "/track.html", "/track.css", "/track.js").permitAll()
                 .requestMatchers(HttpMethod.GET, "/coffee-pour.mp4").permitAll()
                 .requestMatchers(HttpMethod.GET, "/coffee-commercial.mp4").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/public/products", "/api/public/business", "/api/public/orders/**", "/api/public/media/**", "/api/csrf").permitAll()
@@ -67,14 +86,37 @@ public class SecurityConfig {
                 .requestMatchers("/api/customers/**").hasAnyAuthority("ROLE_OWNER", "PERM_CUSTOMERS")
                 .requestMatchers("/api/profile", "/api/profile/**", "/api/settings").hasAnyAuthority("ROLE_OWNER", "PERM_SETTINGS")
                 .anyRequest().authenticated())
-            .formLogin(form -> form.loginPage("/login").loginProcessingUrl("/login").permitAll().defaultSuccessUrl("/owner.html?splash=1", true))
-            .logout(logout -> logout.logoutSuccessUrl("/login?logout"))
+            .formLogin(form -> form.loginPage("/login").loginProcessingUrl("/login").permitAll()
+                .successHandler((request, response, authentication) -> {
+                    boolean isOwner = authentication.getAuthorities().stream().anyMatch(authority -> "ROLE_OWNER".equals(authority.getAuthority()));
+                    boolean wantsStaff = "STAFF".equalsIgnoreCase(request.getParameter("workspaceRole"));
+                    if (isOwner != !wantsStaff) {
+                        new org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler()
+                            .logout(request, response, authentication);
+                        response.sendRedirect((wantsStaff ? "/staff-login" : "/login") + "?error=workspace");
+                        return;
+                    }
+                    attemptLimiter.success("login", request.getRemoteAddr());
+                    response.sendRedirect("/owner.html?splash=1");
+                })
+                .failureHandler((request, response, exception) -> {
+                    attemptLimiter.failure("login", request.getRemoteAddr());
+                    String page = "STAFF".equalsIgnoreCase(request.getParameter("workspaceRole")) ? "/staff-login" : "/login";
+                    response.sendRedirect(page + "?error=1");
+                }))
+            .logout(logout -> logout.logoutSuccessHandler((request, response, authentication) -> {
+                boolean staff = authentication != null && authentication.getAuthorities().stream()
+                    .anyMatch(authority -> "ROLE_STAFF".equals(authority.getAuthority()));
+                response.sendRedirect((staff ? "/staff-login" : "/login") + "?logout");
+            }))
             .exceptionHandling(exceptions -> exceptions
                 .defaultAuthenticationEntryPointFor(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
                     request -> request.getServletPath().startsWith("/api/")))
             .sessionManagement(session -> session.sessionFixation(fixation -> fixation.migrateSession())
                 .maximumSessions(-1).sessionRegistry(sessionRegistry))
-            .addFilterAfter(accountRefreshFilter, AnonymousAuthenticationFilter.class);
+            .addFilterBefore(loginRateLimitFilter, org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter.class)
+            .addFilterAfter(accountRefreshFilter, AnonymousAuthenticationFilter.class)
+            .addFilterAfter(recoverySetupFilter, WorkspaceAccountRefreshFilter.class);
         return http.build();
     }
 

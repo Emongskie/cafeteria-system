@@ -21,30 +21,17 @@
         <div class="login-icon"><img id="login-logo-image" src="/kapeng-barako-logo.png" alt="Kapeng Barako logo" width="58" height="58" draggable="false"></div><span class="section-kicker">WELCOME BACK</span><h2>Owner Workspace</h2><p class="login-subtitle">Your coffee shop is ready when you are.</p>
         <div class="login-error" id="login-error" role="alert"></div>
         <form id="owner-login" action="/login" method="post">
-          <input type="hidden" name="_csrf" id="csrf-token">
-          <label for="username">Username</label><input id="username" name="username" autocomplete="username" required>
+          <input type="hidden" name="_csrf" id="csrf-token"><input type="hidden" name="workspaceRole" value="OWNER">
+          <label for="username">Owner username</label><input id="username" name="username" value="Mark" autocomplete="username" readonly required>
           <label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required>
           <button class="login-submit" id="login-submit" type="submit" disabled>Sign in to workspace <span>↗</span></button>
         </form>
-        <button class="login-account-help recover-username-link" id="recover-username-open" type="button" disabled>Forgot username?</button>
         <small class="login-footnote">Secure Owner Workspace access · Kapeng Barako</small>
-        <p class="login-account-help">New staff member? <a href="#staff-account-info">Request workspace access</a></p>
-        <p class="login-account-info" id="staff-account-info">For your security, the owner creates and activates staff accounts from Workspace Settings.</p>
+        <p class="login-account-help">Staff member? <a href="/staff-login" target="_blank" rel="noopener noreferrer">Log in as a staff member</a></p>
       </div>
       <div class="login-bottom-note">A calm space to keep good coffee moving.</div>
     </section>
   </main>
-  <dialog class="username-recovery-dialog" id="username-recovery-dialog" aria-labelledby="username-recovery-title">
-    <form id="username-recovery-form">
-      <span class="section-kicker">ACCOUNT RECOVERY</span>
-      <h2 id="username-recovery-title">Recover your username</h2>
-      <p>Enter your current owner password. We’ll look up the username saved for your owner account.</p>
-      <label for="recovery-current-password">Current owner password</label>
-      <input id="recovery-current-password" type="password" autocomplete="current-password" required>
-      <p class="recovery-result" id="username-recovery-result" role="status" aria-live="polite"></p>
-      <div class="recovery-actions"><button class="recovery-close" id="username-recovery-close" type="button">Close</button><button class="login-submit" id="username-recovery-submit" type="submit">Find username</button></div>
-    </form>
-  </dialog>
   <div class="brand-splash" id="brand-splash" hidden role="status" aria-live="polite" aria-label="Loading Kapeng Barako"><img src="/kapeng-barako-logo.png" alt="Kapeng Barako"><span class="brand-splash-spinner" aria-hidden="true"></span><p>Brewing a little comfort…</p></div>
   <script src="/splash.js"></script>
   <script src="/login.js"></script>

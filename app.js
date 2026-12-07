@@ -16,7 +16,10 @@ function animateStat(el,value,format=String){
 let redirecting = false;
 const permissionByView = { overview:"DASHBOARD", orders:"ORDERS", history:"HISTORY", products:"PRODUCTS", inventory:"INVENTORY", supplies:"SUPPLIES", reports:"REPORTS", customers:"CUSTOMERS", settings:"SETTINGS", account:"ACCOUNT" };
 const permissionLabels = { DASHBOARD:"Dashboard", ORDERS:"Orders", HISTORY:"Order history", PRODUCTS:"Products", INVENTORY:"Inventory", SUPPLIES:"Supplies", REPORTS:"Sales reports", CUSTOMERS:"Customers", SETTINGS:"Settings", ACCOUNT:"Account security" };
-function hasPermission(permission) { return permission === "ACCOUNT" || state.workspace?.role === "OWNER" || !!state.workspace?.permissions?.includes(permission); }
+function hasPermission(permission) {
+  if (permission === "ACCOUNT") return state.workspace?.role === "STAFF";
+  return state.workspace?.role === "OWNER" || !!state.workspace?.permissions?.includes(permission);
+}
 function closeMobileMenu() {
   document.body.classList.remove("mobile-nav-open");
   const button=$("#mobile-menu-button"),backdrop=$("#mobile-nav-backdrop");
@@ -37,7 +40,7 @@ async function api(path, options = {}) {
     if (csrf?.token) headers.set("X-XSRF-TOKEN", csrf.token);
   }
   const response = await fetch("/api" + path, { ...options, method, headers, credentials:"same-origin" });
-  if (response.status === 401) { if (!redirecting) { redirecting=true; location.replace("/login"); } throw new Error("Your owner session expired. Please sign in again."); }
+  if (response.status === 401) { if (!redirecting) { redirecting=true; location.replace(state.workspace?.role === "STAFF" ? "/staff-login" : "/login"); } throw new Error("Your workspace session expired. Please sign in again."); }
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
     throw new Error(error.message || "Request failed (" + response.status + ")");
@@ -76,7 +79,7 @@ function badge(value) { const slug=String(value||"pending").toLowerCase().replac
 let viewTransitionAnimation=null;
 function setView(view) {
   const target=$("#"+view+"-view");if(!target)return;
-  if(!hasPermission(permissionByView[view])){toast("Your workspace account does not have access to this section.");closeMobileMenu();return;}
+  if(!hasPermission(permissionByView[view])){toast("You don't have access to this page. Please ask the Owner to grant you permission.");closeMobileMenu();return;}
   const changed=target.classList.contains("hidden");
   document.querySelectorAll(".view").forEach(section=>section.classList.toggle("hidden",section!==target));
   document.querySelectorAll(".nav-link[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view===view));
@@ -91,7 +94,7 @@ function setView(view) {
 }
 function renderProfile() {
   if(!state.profile)return;
-  const identity=state.workspace?.role==="OWNER"?state.profile.name:state.workspace?.username||state.profile.name;
+  const identity=state.workspace?.role==="OWNER"?state.profile.name:state.workspace?.fullName||state.workspace?.username||state.profile.name;
   $("#owner-name").textContent=identity; $("#welcome-owner").textContent=identity.split(/[\s._-]+/)[0];
   const savedPhoto=state.profile.photoUrl||"",hasOwnerPortrait=!!savedPhoto&&!savedPhoto.includes("/icon.svg")&&!savedPhoto.includes("/logo-coffee-icon.png")&&!savedPhoto.includes("/kapeng-barako-logo.png");$("#owner-avatar").src=hasOwnerPortrait?savedPhoto:"/kapeng-barako-logo.png";$("#owner-avatar").classList.toggle("brand-avatar",!hasOwnerPortrait);$("#owner-avatar").parentElement.classList.toggle("brand-avatar",!hasOwnerPortrait);$("#owner-avatar").alt=hasOwnerPortrait?state.profile.name+" profile":"Kapeng Barako logo";
   $("#profile-name").value=state.profile.name; $("#profile-tagline").value=state.profile.tagline;
@@ -107,10 +110,11 @@ function renderProfile() {
 function applyWorkspaceAccess() {
   if(!state.workspace)return;
   const owner=state.workspace.role==="OWNER";
-  $("#owner-name").textContent=state.workspace.username;
+  const identity=owner?state.workspace.username:(state.workspace.fullName||state.workspace.username);
+  $("#owner-name").textContent=identity;
   $("#workspace-role-label").textContent=owner?"Owner":"Staff";
-  $("#welcome-owner").textContent=state.workspace.username.split(/[\s._-]+/)[0];
-  $("#account-current-username").value=state.workspace.username;
+  $("#welcome-owner").textContent=identity.split(/[\s._-]+/)[0];
+  $("#account-current-username").value=owner?"":state.workspace.username;
   document.querySelectorAll("[data-permission]").forEach(element=>{
     const allowed=hasPermission(element.dataset.permission);
     element.classList.toggle("permission-hidden",!allowed);
@@ -121,6 +125,7 @@ function applyWorkspaceAccess() {
   const firstAllowed=document.querySelector(".nav-link[data-view]:not([hidden])")?.dataset.view||"overview";
   const initial=hasPermission(permissionByView[requested])?requested:firstAllowed;
   setView(initial);
+  if(requested&&permissionByView[requested]&&!hasPermission(permissionByView[requested]))toast("You don't have access to this page. Please ask the Owner to grant you permission.");
   if(owner)loadStaffAccounts();
 }
 function inventoryItems(){
@@ -145,9 +150,10 @@ function renderOverview() {
   const lowProductCount=state.products.length?lowProducts.length:Number(dashboard.lowStockProducts||0);
   const noStockCount=state.products.length?noStockProducts.length:Number(dashboard.noStockProducts||0);
   animateStat($("#sales-total"),Math.round(sales*100),value=>money(value/100)); animateStat($("#pending-orders"),activeCount);
+  $("#incoming-count").textContent=String(activeCount);
   animateStat($("#low-stock-items"),lowProductCount);animateStat($("#no-stock-items"),noStockCount);animateStat($("#completed-orders"),completedCount);
-  $("#pending-order-count").textContent=pendingCount;
-  $("#orders-active-count").textContent=pendingCount;
+  $("#pending-order-count").textContent=activeCount;
+  $("#orders-active-count").textContent=activeCount;
   $("#order-notice-title").textContent=pendingCount?"You have received a new customer order!":"No new customer orders right now.";
   $("#stock-list").innerHTML=low.length?low.slice(0,8).map(item=>'<div class="stock-entry"><span><b>'+escapeHtml(item.name)+'</b><small>'+escapeHtml(item.kind==='supply'?'Supply':'Product')+'</small></span><b class="stock-alert-badge '+(item.quantity===0?'danger':'warning')+'">'+item.quantity+' left · '+inventoryStatus(item)+'</b></div>').join(""):'<div class="empty-inline">No low-stock or out-of-stock alerts.</div>';
   $("#payment-list").innerHTML=state.payments.length?state.payments.slice(0,6).map(p=>'<div class="payment-row"><span><b>'+escapeHtml(p.orderNumber)+'</b><small>'+methodName(p.method)+' · '+(p.simulated?"Simulated result · no charge or transfer":p.method==="CASH"?"Owner confirmation":escapeHtml(p.providerPaymentId||p.providerSessionId||"Reference pending"))+'</small></span>'+badge(p.status)+'<strong>'+money(p.amount)+'</strong></div>').join(""):'<div class="empty-inline">Payment records will appear here.</div>';
@@ -396,7 +402,7 @@ document.addEventListener("click",async event=>{
   const staffStatus=event.target.closest("[data-staff-enabled]");if(staffStatus){const id=Number(staffStatus.dataset.staffId),enabled=staffStatus.dataset.staffEnabled==="true";if(!window.confirm(enabled?"Activate this staff account?":"Deactivate this staff account?"))return;staffStatus.disabled=true;try{await api("/workspace/accounts/"+id+"/status",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({enabled})});await loadStaffAccounts();toast(enabled?"Staff account activated.":"Staff account deactivated.");}catch(error){staffStatus.disabled=false;toast(error.message);}return;}
   const nav=event.target.closest("[data-view]");if(nav){setView(nav.dataset.view);return;}
   const analyticsPeriod=event.target.closest("[data-analytics-period]");if(analyticsPeriod){document.querySelectorAll("[data-analytics-period]").forEach(button=>button.classList.toggle("active",button===analyticsPeriod));renderSalesChart();return;}
-  const jump=event.target.closest("[data-jump]");if(jump){setView(jump.dataset.jump);return;}
+  const jump=event.target.closest("[data-jump]");if(jump){if(jump.dataset.jump==="orders"&&!hasPermission("ORDERS")){toast("You don't have access to the Orders page. Please ask the Owner to grant you permission.");return;}setView(jump.dataset.jump);return;}
   const detail=event.target.closest("[data-order-detail]");if(detail){openOrder(detail.dataset.orderDetail);return;}
   const orderDelete=event.target.closest("[data-delete-order]");if(orderDelete){const orderNumber=orderDelete.dataset.deleteOrder;if(!await confirmAction("Delete this order?","Are you sure you want to delete this order? This action cannot be undone. Deleting it also removes its associated payment record and generated receipt.","Delete Order",true))return;orderDelete.disabled=true;try{await api("/orders/"+encodeURIComponent(orderNumber),{method:"DELETE"});$("#order-dialog").close();await loadEverything();toast("Order and associated records deleted.");}catch(error){orderDelete.disabled=false;toast(error.message);}return;}
   const customerDetail=event.target.closest("[data-customer-detail]");if(customerDetail){openCustomer(customerDetail.dataset.customerDetail);return;}
@@ -418,55 +424,60 @@ document.addEventListener("click",async event=>{
 });
 function renderStaffAccounts(accounts) {
   const list=$("#staff-account-list");
-  list.innerHTML=accounts.length?accounts.map(account=>'<article class="staff-account-row"><div><b>'+escapeHtml(account.username)+'</b><small>Created '+dateTime(account.createdAt)+'</small></div>'+badge(account.enabled?"ACTIVE":"INACTIVE")+'<div class="staff-row-actions"><button class="table-action" type="button" data-staff-edit="'+account.id+'">Manage</button><button class="table-action" type="button" data-staff-id="'+account.id+'" data-staff-enabled="'+(!account.enabled)+'">'+(account.enabled?"Deactivate":"Activate")+'</button></div><small class="staff-permission-summary">'+(account.permissions||[]).map(permission=>escapeHtml(permissionLabels[permission]||permission)).join(" · ")+'</small></article>').join(""):'<p class="subtitle">No staff accounts yet. Create one above; only the Owner can issue staff access.</p>';
+  const query=$("#staff-search").value.trim().toLocaleLowerCase();
+  const matching=accounts.filter(account=>String(account.fullName||"").toLocaleLowerCase().includes(query));
+  list.innerHTML=matching.length?matching.map(account=>{
+    const granted=(account.permissions||[]).filter(permission=>WorkspacePermissionsList.includes(permission));
+    return '<article class="staff-account-row"><div class="staff-account-identity"><b>'+escapeHtml(account.fullName||account.username)+'</b><small>@'+escapeHtml(account.username)+' · Joined '+dateTime(account.createdAt)+'</small></div>'+badge(account.enabled?"ACTIVE":"INACTIVE")+'<div class="staff-row-actions"><button class="table-action" type="button" data-staff-edit="'+account.id+'">Manage pages</button><button class="table-action" type="button" data-staff-id="'+account.id+'" data-staff-enabled="'+(!account.enabled)+'">'+(account.enabled?"Deactivate":"Activate")+'</button></div><small class="staff-permission-summary"><b>Automatic:</b> Dashboard · Order history · Sales reports · Customers · Account security</small><small class="staff-permission-summary"><b>Owner granted:</b> '+(granted.length?granted.map(permission=>escapeHtml(permissionLabels[permission]||permission)).join(" · "):"None")+'</small></article>';
+  }).join(""):accounts.length?'<p class="subtitle">No staff members match that name.</p>':'<p class="subtitle">No Staff accounts have registered yet.</p>';
 }
 async function loadStaffAccounts() {
   if(state.workspace?.role!=="OWNER")return;
   try{state.staffAccounts=await api("/workspace/accounts");renderStaffAccounts(state.staffAccounts);}
   catch(error){$("#staff-account-list").innerHTML='<p class="form-message">'+escapeHtml(error.message)+'</p>';}
 }
+$("#staff-search").addEventListener("input",()=>renderStaffAccounts(state.staffAccounts));
 function openStaffEditor(id) {
   const account=state.staffAccounts.find(row=>Number(row.id)===Number(id));if(!account)return;
-  $("#staff-edit-id").value=String(id);$("#staff-permissions-title").textContent="Manage "+account.username;
+  $("#staff-edit-id").value=String(id);$("#staff-permissions-title").textContent="Manage "+(account.fullName||account.username);
   const fieldset=$("#staff-edit-permissions");fieldset.querySelectorAll("label").forEach(label=>label.remove());
   WorkspacePermissionsList.forEach(permission=>{const label=document.createElement("label"),input=document.createElement("input");input.type="checkbox";input.value=permission;input.dataset.editPermission="";input.checked=(account.permissions||[]).includes(permission);label.append(input,document.createTextNode(" "+permissionLabels[permission]));fieldset.append(label);});
-  $("#staff-reset-password").value="";$("#staff-reset-confirm-password").value="";$("#staff-edit-message").textContent="";$("#staff-permissions-dialog").showModal();
+  $("#staff-edit-message").textContent="";$("#staff-permissions-dialog").showModal();
 }
-const WorkspacePermissionsList=["DASHBOARD","ORDERS","HISTORY","PRODUCTS","INVENTORY","SUPPLIES","REPORTS","CUSTOMERS","SETTINGS"];
-$("#create-staff-form").addEventListener("submit",async event=>{
-  event.preventDefault();const form=event.currentTarget,message=$("#staff-create-message"),button=form.querySelector('button[type="submit"]');message.textContent="";if(!form.reportValidity())return;
-  const permissions=[...form.querySelectorAll('input[name="staff-permission"]:checked')].map(input=>input.value);
-  if(!permissions.length){message.textContent="Choose at least one page permission.";return;}
-  button.disabled=true;
-  try{await api("/workspace/accounts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:$("#staff-new-username").value.trim(),password:$("#staff-new-password").value,confirmPassword:$("#staff-confirm-password").value,permissions})});form.reset();await loadStaffAccounts();message.textContent="Staff account created and active.";toast("Staff account created.");}
-  catch(error){message.textContent=error.message;}
-  finally{button.disabled=false;}
-});
+const WorkspacePermissionsList=["ORDERS","PRODUCTS","INVENTORY","SUPPLIES","SETTINGS"];
 $("#staff-permissions-form").addEventListener("submit",async event=>{
   event.preventDefault();const button=event.submitter||event.currentTarget.querySelector('button[type="submit"]'),id=Number($("#staff-edit-id").value),permissions=[...document.querySelectorAll("[data-edit-permission]:checked")].map(input=>input.value);
-  if(!permissions.length){$("#staff-edit-message").textContent="Choose at least one page permission.";return;}button.disabled=true;
+  button.disabled=true;
   try{await api("/workspace/accounts/"+id+"/permissions",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({permissions})});$("#staff-permissions-dialog").close();await loadStaffAccounts();toast("Staff permissions updated.");}
   catch(error){$("#staff-edit-message").textContent=error.message;}
   finally{button.disabled=false;}
 });
-$("#staff-reset-password-button").addEventListener("click",async event=>{
-  const button=event.currentTarget,id=Number($("#staff-edit-id").value),password=$("#staff-reset-password").value,confirmPassword=$("#staff-reset-confirm-password").value;
-  if(password.length<12||password!==confirmPassword){$("#staff-edit-message").textContent="Enter matching passwords with at least 12 characters.";return;}
+const recoverySetupDialog=$("#staff-recovery-setup-dialog");
+recoverySetupDialog.addEventListener("cancel",event=>event.preventDefault());
+$("#staff-recovery-setup-form").addEventListener("submit",async event=>{
+  event.preventDefault();
+  const form=event.currentTarget,button=event.submitter,message=$("#staff-recovery-setup-message");
+  message.textContent="";if(!form.reportValidity())return;
+  const passcode=$("#setup-recovery-passcode").value,confirmation=$("#setup-confirm-recovery-passcode").value;
+  if(passcode.trim().length<8){message.textContent="Use a recovery passcode with at least 8 characters.";return;}
+  if(passcode!==confirmation){message.textContent="The recovery passcodes do not match.";return;}
   button.disabled=true;
-  try{await api("/workspace/accounts/"+id+"/password",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({password,confirmPassword})});$("#staff-reset-password").value="";$("#staff-reset-confirm-password").value="";$("#staff-edit-message").textContent="Temporary password updated. The staff member must sign in again.";toast("Staff password reset.");}
-  catch(error){$("#staff-edit-message").textContent=error.message;}
+  try{
+    state.workspace=await api("/workspace/me/recovery-passcode",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({currentPassword:$("#setup-current-password").value,recoveryPasscode:passcode,confirmRecoveryPasscode:confirmation})});
+    recoverySetupDialog.close();form.reset();await loadEverything();if(hasPermission("REPORTS"))await runReport().catch(()=>{});toast("Your recovery passcode is saved securely.");
+  }catch(error){message.textContent=error.message;}
   finally{button.disabled=false;}
 });
 $("#change-username-form").addEventListener("submit",async event=>{
   event.preventDefault();const form=event.currentTarget,message=$("#username-change-message"),button=event.submitter||form.querySelector('button[type="submit"]');message.textContent="";if(!form.reportValidity())return;button.disabled=true;
-  try{await api("/workspace/me/username",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({currentPassword:$("#username-current-password").value,newUsername:$("#account-new-username").value.trim()})});location.replace("/login?credentials=updated");}
+  try{await api("/workspace/me/username",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({currentPassword:$("#username-current-password").value,newUsername:$("#account-new-username").value.trim()})});location.replace("/staff-login?credentials=updated");}
   catch(error){message.textContent=error.message;button.disabled=false;}
 });
 $("#change-password-form").addEventListener("submit",async event=>{
   event.preventDefault();const form=event.currentTarget,message=$("#password-change-message"),button=event.submitter||form.querySelector('button[type="submit"]');message.textContent="";if(!form.reportValidity())return;
   const newPassword=$("#password-new-password").value,confirmPassword=$("#password-confirm-password").value;
   if(newPassword!==confirmPassword){message.textContent="The new password and confirmation do not match.";return;}button.disabled=true;
-  try{await api("/workspace/me/password",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({currentPassword:$("#password-current-password").value,newPassword,confirmPassword})});location.replace("/login?credentials=updated");}
+  try{await api("/workspace/me/password",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({currentPassword:$("#password-current-password").value,newPassword,confirmPassword})});location.replace("/staff-login?credentials=updated");}
   catch(error){message.textContent=error.message;button.disabled=false;}
 });
 $("#customer-search").addEventListener("input",event=>{state.customerQuery=event.target.value;state.customerPage=1;renderCustomers();});
@@ -534,11 +545,15 @@ const updateHeaderDate=()=>{$("#today-label").textContent=new Intl.DateTimeForma
 updateHeaderDate();setInterval(updateHeaderDate,60_000);
 $("#report-from").value=todayPht();$("#report-to").value=todayPht();
 async function initializeWorkspace(){
-  try{state.workspace=await api("/workspace/me");applyWorkspaceAccess();await loadEverything();if(hasPermission("REPORTS"))await runReport().catch(()=>{});}
+  try{
+    state.workspace=await api("/workspace/me");applyWorkspaceAccess();
+    if(state.workspace.role==="STAFF"&&!state.workspace.recoveryPasscodeConfigured){recoverySetupDialog.showModal();return;}
+    await loadEverything();if(hasPermission("REPORTS"))await runReport().catch(()=>{});
+  }
   catch(error){toast(error.message||"Could not load your workspace.");}
 }
 initializeWorkspace();
-setInterval(()=>{if(state.workspace){loadEverything({announce:true});if(hasPermission("REPORTS"))runReport().catch(()=>{});}},15000);
+setInterval(()=>{if(state.workspace&&(state.workspace.role==="OWNER"||state.workspace.recoveryPasscodeConfigured)){loadEverything({announce:true});if(hasPermission("REPORTS"))runReport().catch(()=>{});}},15000);
 document.addEventListener("keydown",event=>{if(event.key==="Escape")closeMobileMenu();});
 if("serviceWorker" in navigator){
   const hadController=!!navigator.serviceWorker.controller;

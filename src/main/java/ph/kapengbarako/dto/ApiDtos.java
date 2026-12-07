@@ -77,21 +77,30 @@ public final class ApiDtos {
                                List<SalesPointDto> salesOverview, List<ActivityDto> recentActivities,
                                long activeOrders, long pendingOrders, long completedOrders,
                                long lowStockProducts, long noStockProducts) {}
-    public record WorkspaceIdentityDto(String username, String role, boolean enabled, Instant createdAt,
-                                       Set<String> permissions) {}
-    public record WorkspaceAccountDto(Long id, String username, String role, boolean enabled, Instant createdAt,
+    public record WorkspaceIdentityDto(String username, String fullName, String role, boolean enabled,
+                                       boolean recoveryPasscodeConfigured, Instant createdAt, Set<String> permissions) {}
+    public record WorkspaceAccountDto(Long id, String fullName, String username, String role, boolean enabled, Instant createdAt,
                                       List<String> permissions) {}
-    public record CreateStaffAccountInput(@NotBlank @Size(max=40) String username,
+    public record CreateStaffAccountInput(@NotBlank @Size(max=120) String fullName,
+                                          @NotBlank @Size(max=40) String username,
                                           @NotBlank @Size(max=72) String password,
                                           @NotBlank @Size(max=72) String confirmPassword,
-                                          @NotEmpty Set<@NotBlank String> permissions) {}
+                                          @NotBlank String recoveryPasscode,
+                                          @NotBlank String confirmRecoveryPasscode) {}
+    public record RecoverStaffUsernameInput(@NotBlank @Size(max=120) String fullName,
+                                             @NotBlank String recoveryPasscode) {}
+    public record VerifyStaffRecoveryInput(@NotBlank @Size(max=40) String username,
+                                            @NotBlank String recoveryPasscode) {}
+    public record ResetStaffPasswordInput(@NotBlank String recoveryToken,
+                                           @NotBlank @Size(max=72) String password,
+                                           @NotBlank @Size(max=72) String confirmPassword) {}
+    public record SetStaffRecoveryPasscodeInput(@NotBlank String currentPassword,
+                                                 @NotBlank String recoveryPasscode,
+                                                 @NotBlank String confirmRecoveryPasscode) {}
     public record WorkspaceAccountStatusInput(boolean enabled) {}
-    public record WorkspacePermissionsInput(@NotEmpty Set<@NotBlank String> permissions) {}
-    public record StaffPasswordResetInput(@NotBlank @Size(max=72) String password,
-                                          @NotBlank @Size(max=72) String confirmPassword) {}
+    public record WorkspacePermissionsInput(Set<@NotBlank String> permissions) {}
     public record ChangeUsernameInput(@NotBlank String currentPassword,
                                       @NotBlank @Size(max=40) String newUsername) {}
-    public record RecoverOwnerUsernameInput(@NotBlank String currentPassword) {}
     public record ChangePasswordInput(@NotBlank String currentPassword,
                                       @NotBlank @Size(max=72) String newPassword,
                                       @NotBlank @Size(max=72) String confirmPassword) {}

@@ -5,6 +5,8 @@ import java.util.Locale;
 import java.util.Set;
 
 public final class WorkspacePermissions {
+    public static final List<String> DEFAULT_STAFF = List.of("DASHBOARD", "HISTORY", "REPORTS", "CUSTOMERS", "ACCOUNT");
+    public static final List<String> RESTRICTED_STAFF = List.of("ORDERS", "PRODUCTS", "INVENTORY", "SUPPLIES", "SETTINGS");
     public static final List<String> ALL = List.of(
         "DASHBOARD", "ORDERS", "HISTORY", "PRODUCTS", "INVENTORY", "SUPPLIES", "REPORTS", "CUSTOMERS", "SETTINGS");
 
@@ -27,5 +29,14 @@ public final class WorkspacePermissions {
             normalized.add(value);
         }
         return Set.copyOf(normalized);
+    }
+
+    public static Set<String> normalizeRestricted(Set<String> permissions) {
+        Set<String> normalized = normalize(permissions);
+        if (!RESTRICTED_STAFF.containsAll(normalized)) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.BAD_REQUEST, "Only restricted staff page permissions may be changed");
+        }
+        return normalized;
     }
 }

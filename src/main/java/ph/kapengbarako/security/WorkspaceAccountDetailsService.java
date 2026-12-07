@@ -1,7 +1,9 @@
 package ph.kapengbarako.security;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.User;
@@ -25,7 +27,12 @@ public class WorkspaceAccountDetailsService implements UserDetailsService {
             .orElseThrow(() -> new UsernameNotFoundException("Workspace account not found"));
         List<GrantedAuthority> authorities = new ArrayList<>();
         authorities.add(new SimpleGrantedAuthority("ROLE_" + account.getRole()));
-        var permissions = "OWNER".equals(account.getRole()) ? WorkspacePermissions.ALL : account.getPermissions();
+        Set<String> permissions = "OWNER".equals(account.getRole())
+            ? Set.copyOf(WorkspacePermissions.ALL) : new HashSet<>(WorkspacePermissions.DEFAULT_STAFF);
+        if ("STAFF".equals(account.getRole())) {
+            permissions.addAll(WorkspacePermissions.normalizeRestricted(account.getPermissions()));
+            if (account.getRecoveryPasscodeHash() == null) authorities.add(new SimpleGrantedAuthority("PERM_RECOVERY_SETUP_REQUIRED"));
+        }
         permissions.forEach(permission -> authorities.add(new SimpleGrantedAuthority("PERM_" + permission)));
         return User.withUsername(account.getUsernameKey())
             .password(account.getPasswordHash())

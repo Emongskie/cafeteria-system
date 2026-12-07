@@ -13,4 +13,11 @@ public class LoginPageController {
             return "redirect:/owner.html?splash=1";
         return "forward:/login.html";
     }
+
+    @GetMapping("/staff-login")
+    public String staffLoginPage(Authentication authentication) {
+        if (authentication != null && authentication.isAuthenticated() && !(authentication instanceof AnonymousAuthenticationToken))
+            return "redirect:/owner.html?splash=1";
+        return "forward:/staff-login.html";
+    }
 }

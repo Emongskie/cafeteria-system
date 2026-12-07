@@ -93,7 +93,15 @@ public class ApiController {
     @GetMapping("/settings") public SettingsDto settings() { return shopSettings.get(); }
     @PutMapping("/settings") public SettingsDto updateSettings(@Valid @RequestBody SettingsInput input) { return shopSettings.update(input); }
 
-    @GetMapping("/dashboard") public DashboardDto dashboard() { return dashboard.summary(); }
+    @GetMapping("/dashboard") public DashboardDto dashboard(org.springframework.security.core.Authentication authentication) {
+        DashboardDto summary = dashboard.summary();
+        boolean canSeeOrders = authentication.getAuthorities().stream().anyMatch(authority ->
+            "ROLE_OWNER".equals(authority.getAuthority()) || "PERM_ORDERS".equals(authority.getAuthority()));
+        if (canSeeOrders) return summary;
+        return new DashboardDto(summary.salesToday(), summary.ordersToday(), summary.totalProducts(), java.util.List.of(),
+            java.util.Map.of(), summary.salesOverview(), java.util.List.of(), summary.activeOrders(), summary.pendingOrders(),
+            summary.completedOrders(), summary.lowStockProducts(), summary.noStockProducts());
+    }
     @GetMapping("/sales-report") public ph.kapengbarako.dto.ApiDtos.SalesReportDto salesReport(@RequestParam LocalDate from, @RequestParam LocalDate to) { return dashboard.report(from, to); }
     @GetMapping("/customers") public List<ph.kapengbarako.dto.ApiDtos.CustomerDto> customers() { return orders.customers(); }
     @GetMapping("/customers/{customerId}") public ph.kapengbarako.dto.ApiDtos.CustomerDetailsDto customerDetails(@PathVariable Long customerId) { return orders.customerDetails(customerId); }

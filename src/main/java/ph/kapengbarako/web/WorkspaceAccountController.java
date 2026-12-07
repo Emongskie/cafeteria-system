@@ -16,8 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import ph.kapengbarako.dto.ApiDtos.ChangePasswordInput;
 import ph.kapengbarako.dto.ApiDtos.ChangeUsernameInput;
-import ph.kapengbarako.dto.ApiDtos.CreateStaffAccountInput;
-import ph.kapengbarako.dto.ApiDtos.StaffPasswordResetInput;
+import ph.kapengbarako.dto.ApiDtos.SetStaffRecoveryPasscodeInput;
 import ph.kapengbarako.dto.ApiDtos.WorkspaceAccountStatusInput;
 import ph.kapengbarako.dto.ApiDtos.WorkspacePermissionsInput;
 import ph.kapengbarako.security.WorkspaceAccountService;
@@ -36,9 +35,6 @@ public class WorkspaceAccountController {
     @GetMapping("/accounts")
     public Object listStaff() { return accounts.listStaff(); }
 
-    @PostMapping("/accounts")
-    public Object createStaff(@Valid @RequestBody CreateStaffAccountInput input) { return accounts.createStaff(input); }
-
     @PatchMapping("/accounts/{id}/status")
     public Object setStatus(@PathVariable long id, @Valid @RequestBody WorkspaceAccountStatusInput input) {
         return accounts.setStaffEnabled(id, input.enabled());
@@ -49,10 +45,9 @@ public class WorkspaceAccountController {
         return accounts.setStaffPermissions(id, input.permissions());
     }
 
-    @PutMapping("/accounts/{id}/password")
-    public ResponseEntity<Void> resetStaffPassword(@PathVariable long id, @Valid @RequestBody StaffPasswordResetInput input) {
-        accounts.resetStaffPassword(id, input.password(), input.confirmPassword());
-        return ResponseEntity.noContent().build();
+    @PostMapping("/me/recovery-passcode")
+    public Object setInitialRecoveryPasscode(@Valid @RequestBody SetStaffRecoveryPasscodeInput input, Authentication authentication) {
+        return accounts.setInitialRecoveryPasscode(authentication.getName(), input);
     }
 
     @PutMapping("/me/username")

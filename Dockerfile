@@ -3,7 +3,7 @@ WORKDIR /app
 COPY pom.xml .
 RUN mvn -q -DskipTests dependency:go-offline
 COPY src ./src
-COPY index.html owner.html app.css app.js shop.css shop.js login.html login.css login.js track.html track.css track.js manifest.webmanifest sw.js pwa.js icon.svg splash.css splash.js ./
+COPY index.html owner.html app.css app.js shop.css shop.js login.html login.css login.js staff-login.html staff-login.css staff-login.js track.html track.css track.js manifest.webmanifest sw.js pwa.js icon.svg splash.css splash.js ./
 RUN mvn -q test && mvn -q -DskipTests package
 
 FROM eclipse-temurin:21-jre

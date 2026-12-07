@@ -17,8 +17,10 @@ class StaticPageControllerTest {
     @Test void htmlPagesRevalidateAndReferenceContentVersionedAssets() throws Exception {
         var shop = pages.shop(null);
         var owner = pages.owner(null);
+        var staff = pages.staffLogin(null);
         String shopHtml = new String(shop.getBody(), StandardCharsets.UTF_8);
         String ownerHtml = new String(owner.getBody(), StandardCharsets.UTF_8);
+        String staffHtml = new String(staff.getBody(), StandardCharsets.UTF_8);
 
         assertTrue(shop.getHeaders().getCacheControl().contains("no-cache"));
         assertTrue(owner.getHeaders().getCacheControl().contains("must-revalidate"));
@@ -29,6 +31,10 @@ class StaticPageControllerTest {
         assertTrue(shopHtml.matches("(?s).*?/manifest\\.webmanifest\\?v=[a-f0-9]{20}.*"));
         assertTrue(shopHtml.matches("(?s).*?/kapeng-barako-logo\\.png\\?v=[a-f0-9]{20}.*"));
         assertTrue(ownerHtml.matches("(?s).*?/app\\.js\\?v=[a-f0-9]{20}.*"));
+        assertTrue(staffHtml.contains("Staff Workspace"));
+        assertTrue(staffHtml.contains("Create Account"));
+        assertTrue(staffHtml.matches("(?s).*?/staff-login\\.js\\?v=[a-f0-9]{20}.*"));
+        assertTrue(staffHtml.matches("(?s).*?/staff-login\\.css\\?v=[a-f0-9]{20}.*"));
         assertNotNull(shop.getHeaders().getETag());
         assertEquals(304, pages.shop(shop.getHeaders().getETag()).getStatusCode().value());
 
