@@ -22,8 +22,9 @@ public class AndroidApkDownloadController {
         }
 
         response.setStatus(HttpServletResponse.SC_OK);
-        response.setCharacterEncoding(null);
         response.setContentType(APK_MIME_TYPE);
+        response.setCharacterEncoding(null);
+        response.setHeader(HttpHeaders.CONTENT_TYPE, APK_MIME_TYPE);
         response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"kapeng-barako.apk\"");
         response.setHeader(HttpHeaders.CONTENT_LENGTH, Long.toString(apk.contentLength()));
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-cache, must-revalidate");
