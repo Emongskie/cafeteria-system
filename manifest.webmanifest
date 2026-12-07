@@ -1,10 +1,19 @@
 {
-  "name": "Kapeng Barako",
-  "short_name": "Kapeng Barako",
-  "description": "Coffee shop ordering and management system.",
-  "start_url": "./",
+  "id": "/",
+  "name": "KAPENG BARAKO",
+  "short_name": "KAPENG BARAKO",
+  "description": "Freshly brewed Kapeng Barako coffee, tea and treats in Antipolo City, Rizal.",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#f7f5f0",
-  "theme_color": "#f7f5f0",
-  "icons": [{"src":"/kapeng-barako-logo.png","type":"image/png","purpose":"any"}]
+  "orientation": "portrait",
+  "background_color": "#f5eee7",
+  "theme_color": "#25130d",
+  "categories": ["food", "shopping"],
+  "icons": [
+    {"src":"/pwa-icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
+    {"src":"/pwa-icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"},
+    {"src":"/pwa-icon-maskable-192.png","sizes":"192x192","type":"image/png","purpose":"maskable"},
+    {"src":"/pwa-icon-maskable-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
+  ]
 }

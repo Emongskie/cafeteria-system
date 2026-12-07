@@ -17,10 +17,12 @@ public class CacheHeadersFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
         throws ServletException, IOException {
         String path = request.getRequestURI();
+        boolean api = path.startsWith("/api/");
         boolean html = path.equals("/") || path.endsWith(".html") || path.equals("/login");
         boolean serviceWorker = path.equals("/sw.js");
         boolean staticAsset = path.matches(".*\\.(css|js|png|jpe?g|svg|webmanifest|ico)$");
-        if (html || serviceWorker) response.setHeader("Cache-Control", "no-cache, max-age=0, must-revalidate");
+        if (api || path.equals("/track.html")) response.setHeader("Cache-Control", "no-store, private");
+        else if (html || serviceWorker) response.setHeader("Cache-Control", "no-cache, max-age=0, must-revalidate");
         else if (staticAsset && request.getParameter("v") != null)
             response.setHeader("Cache-Control", "public, max-age=31536000, immutable");
         else if (staticAsset) response.setHeader("Cache-Control", "public, max-age=0, must-revalidate");

@@ -124,7 +124,11 @@ async function placeOrder(event) {
     $("#menu").scrollIntoView({behavior:"smooth"});
     if (trackingTab) trackingTab.focus();
   } catch (errorValue) {
-    error.textContent = errorValue.message || "We couldn’t place that order. Please try again.";
+    error.textContent = !navigator.onLine
+      ? "You’re offline. Reconnect to place your order. Your order was not submitted."
+      : errorValue.message === "Failed to fetch"
+        ? "We couldn’t reach the shop server. Please check your connection and try again. Your order was not submitted."
+        : errorValue.message || "We couldn’t place that order. Please try again.";
     if (trackingTab) trackingTab.close();
   } finally {
     button.innerHTML = 'Place your order <span>↗</span>';
@@ -199,8 +203,9 @@ document.querySelectorAll('.shop-nav a[href="#coffee"],.shop-nav a[href="#tea"],
   });
 });
 loadMenu().catch(() => {
-  $("#product-grid").innerHTML = '<div class="menu-loading">The menu is taking a coffee break. Please try again in a moment.</div>';
-  toast("We couldn’t load the menu.");
+  const message = navigator.onLine ? "We couldn’t load the menu. Please check your connection and try again." : "You’re offline. Reconnect to load the menu.";
+  $("#product-grid").innerHTML = '<div class="menu-loading">' + escapeHtml(message) + '</div>';
+  toast(message);
 });
 renderPaymentInstructions();
 fetch("/api/public/business").then(r=>r.ok?r.json():null).then(business=>{if(business){$("#business-name").textContent=business.name;$("#business-owner").textContent=business.ownerName;$("#business-location").textContent=business.location;$("#business-days").textContent=business.businessDays;$("#business-hours").textContent=business.businessHours;$("#business-telephone b").textContent=business.telephone;$("#business-mobile b").textContent=business.mobile;$("#business-telephone").href="tel:"+business.telephone.replace(/[^\d+]/g,"");$("#business-mobile").href="tel:"+business.mobile.replace(/[^\d+]/g,"");}}).catch(()=>{});

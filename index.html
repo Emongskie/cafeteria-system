@@ -6,8 +6,9 @@
   <meta name="theme-color" content="#25130d">
   <meta name="description" content="Freshly brewed Kapeng Barako coffee, tea and treats in Antipolo City, Rizal.">
   <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="/pwa-icon-192.png" type="image/png" sizes="192x192">
   <link rel="icon" href="/kapeng-barako-logo.png" type="image/png">
-  <link rel="apple-touch-icon" href="/kapeng-barako-logo.png">
+  <link rel="apple-touch-icon" href="/pwa-icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
@@ -24,7 +25,7 @@
     <nav class="shop-nav" id="shop-nav" aria-label="Main navigation">
       <a href="#home">Home</a><a href="#menu">Menu</a><a href="#about">About us</a><a href="#contact">Contact</a>
     </nav>
-    <div class="header-actions"><a class="owner-link latest-track-link" id="track-latest-link" href="#" hidden>Track order</a><button class="cart-open" id="cart-open" aria-label="Open shopping cart">Your Bag <span id="cart-count" aria-live="polite">0</span></button><a class="owner-link" href="/login" target="_blank" rel="noopener noreferrer">Owner sign in</a></div>
+    <div class="header-actions"><a class="owner-link latest-track-link" id="track-latest-link" href="#" hidden>Track order</a><button class="install-app" id="install-app" type="button" hidden>Install App</button><button class="cart-open" id="cart-open" aria-label="Open shopping cart">Your Bag <span id="cart-count" aria-live="polite">0</span></button><a class="owner-link" href="/login" target="_blank" rel="noopener noreferrer">Owner sign in</a></div>
   </header>
 
   <main>
@@ -111,7 +112,9 @@
   <dialog class="payment-confirm-dialog clear-bag-dialog" id="clear-bag-dialog"><form method="dialog"><button class="dialog-close" type="button" id="clear-bag-close" aria-label="Close">×</button><span class="section-kicker">PLEASE CONFIRM</span><h2>Clear your bag?</h2><p>Are you sure you want to remove all products from your bag?</p><div class="clear-bag-actions"><button class="button button-light" type="button" id="clear-bag-cancel">Cancel</button><button class="button button-dark" type="button" id="clear-bag-confirm">Clear All</button></div></form></dialog>
   <dialog class="payment-confirm-dialog" id="payment-confirm-dialog"><form method="dialog"><button class="dialog-close" type="button" id="payment-confirm-close" aria-label="Close">×</button><span class="section-kicker">CHECKOUT CONFIRMATION</span><h2 id="payment-confirm-title">Confirm payment</h2><p id="payment-confirm-description"></p><button class="button button-dark" type="button" id="payment-confirm-submit">Confirm and place order <span>↗</span></button></form></dialog>
   <div class="shop-toast" id="shop-toast" role="status" aria-live="polite"></div>
+  <div class="offline-banner" id="offline-banner" role="status" aria-live="polite" hidden>You’re offline. Reconnect to load the menu, place orders, and check order updates.</div>
   <script src="shop.js"></script>
+  <script src="pwa.js"></script>
 </body>
 </html>
 
