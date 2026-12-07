@@ -127,4 +127,13 @@ class WorkspaceAccountPersistenceTest {
         assertFalse(encoder.matches("Existing owner password 19", updated.getPasswordHash()));
         assertFalse(accounts.findByUsernameKey("coffeeowner").isPresent());
     }
+
+    @Test void ownerCanRecoverTheSavedUsernameUsingTheCurrentPassword() {
+        accounts.saveAndFlush(new WorkspaceAccount("Mark_De_Salsala", "mark_de_salsala",
+            encoder.encode("Existing owner password 19"), "OWNER", true, java.time.Instant.now(),
+            Set.copyOf(WorkspacePermissions.ALL)));
+
+        assertEquals("Mark_De_Salsala", service.recoverOwnerUsername("Existing owner password 19"));
+        assertThrows(ResponseStatusException.class, () -> service.recoverOwnerUsername("Wrong password 20"));
+    }
 }

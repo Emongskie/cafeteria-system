@@ -6,3 +6,15 @@
 .login-icon img{-webkit-touch-callout:none;-webkit-user-drag:none;user-select:none}
 @media(max-width:760px){.login-icon{width:62px;height:62px}}
 .login-account-help{margin:12px 0 0;text-align:center;font-size:9px;color:#8a7462}.login-account-help a{color:#70462d;font-weight:700;text-decoration:underline;text-underline-offset:3px}.login-account-info{margin:7px 0 0;text-align:center;font-size:9px;line-height:1.5;color:#8a7462;max-width:310px}.login-error.success{color:#42654a}
+.recover-username-link{display:block;border:0;background:transparent;cursor:pointer;text-decoration:underline;text-underline-offset:3px;color:#70462d}
+.recover-username-link:disabled{opacity:.5;cursor:wait}
+.username-recovery-dialog{width:min(420px,calc(100vw - 32px));padding:28px;border:1px solid #d8c3ad;border-radius:16px;background:#fffaf5;color:#352116;box-shadow:0 24px 80px #170d0960}
+.username-recovery-dialog::backdrop{background:#170d09a6;backdrop-filter:blur(3px)}
+.username-recovery-dialog h2{font:600 27px "Playfair Display",Georgia,serif;margin:8px 0}
+.username-recovery-dialog p{font-size:12px;line-height:1.6;color:#806a57}
+.username-recovery-dialog label{display:block;font-size:11px;font-weight:700;margin:18px 0 7px}
+.username-recovery-dialog input{width:100%;height:44px;padding:0 12px;border:1px solid #decebd;border-radius:8px;background:#fff;color:#382216;font:13px "DM Sans",sans-serif}
+.username-recovery-dialog .recovery-result{min-height:18px;margin:12px 0;color:#70462d;font-weight:600}
+.recovery-actions{display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:16px}
+.recovery-close{border:1px solid #c9b29b;border-radius:999px;background:transparent;color:#5e4938;padding:11px 17px;font:600 11px "DM Sans",sans-serif;cursor:pointer}
+.username-recovery-dialog .login-submit{width:auto;min-width:130px;height:42px;margin:0;padding:0 16px}

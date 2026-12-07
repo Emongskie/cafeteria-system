@@ -26,6 +26,7 @@
           <label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required>
           <button class="login-submit" id="login-submit" type="submit" disabled>Sign in to workspace <span>↗</span></button>
         </form>
+        <button class="login-account-help recover-username-link" id="recover-username-open" type="button" disabled>Forgot username?</button>
         <small class="login-footnote">Secure Owner Workspace access · Kapeng Barako</small>
         <p class="login-account-help">New staff member? <a href="#staff-account-info">Request workspace access</a></p>
         <p class="login-account-info" id="staff-account-info">For your security, the owner creates and activates staff accounts from Workspace Settings.</p>
@@ -33,6 +34,17 @@
       <div class="login-bottom-note">A calm space to keep good coffee moving.</div>
     </section>
   </main>
+  <dialog class="username-recovery-dialog" id="username-recovery-dialog" aria-labelledby="username-recovery-title">
+    <form id="username-recovery-form">
+      <span class="section-kicker">ACCOUNT RECOVERY</span>
+      <h2 id="username-recovery-title">Recover your username</h2>
+      <p>Enter your current owner password. We’ll look up the username saved for your owner account.</p>
+      <label for="recovery-current-password">Current owner password</label>
+      <input id="recovery-current-password" type="password" autocomplete="current-password" required>
+      <p class="recovery-result" id="username-recovery-result" role="status" aria-live="polite"></p>
+      <div class="recovery-actions"><button class="recovery-close" id="username-recovery-close" type="button">Close</button><button class="login-submit" id="username-recovery-submit" type="submit">Find username</button></div>
+    </form>
+  </dialog>
   <div class="brand-splash" id="brand-splash" hidden role="status" aria-live="polite" aria-label="Loading Kapeng Barako"><img src="/kapeng-barako-logo.png" alt="Kapeng Barako"><span class="brand-splash-spinner" aria-hidden="true"></span><p>Brewing a little comfort…</p></div>
   <script src="/splash.js"></script>
   <script src="/login.js"></script>

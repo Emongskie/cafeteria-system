@@ -44,6 +44,16 @@ public class WorkspaceAccountService {
     }
 
     @Transactional(readOnly = true)
+    public String recoverOwnerUsername(String currentPassword) {
+        return accounts.findAllByRoleOrderByCreatedAtAsc("OWNER").stream()
+            .filter(account -> currentPassword != null && passwordEncoder.matches(currentPassword, account.getPasswordHash()))
+            .map(WorkspaceAccount::getUsername)
+            .findFirst()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                "The password did not match an owner account."));
+    }
+
+    @Transactional(readOnly = true)
     public List<WorkspaceAccountDto> listStaff() {
         return accounts.findAllByRoleOrderByCreatedAtAsc("STAFF").stream().map(WorkspaceAccountService::dto).toList();
     }

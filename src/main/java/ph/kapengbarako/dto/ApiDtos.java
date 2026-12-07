@@ -91,6 +91,7 @@ public final class ApiDtos {
                                           @NotBlank @Size(max=72) String confirmPassword) {}
     public record ChangeUsernameInput(@NotBlank String currentPassword,
                                       @NotBlank @Size(max=40) String newUsername) {}
+    public record RecoverOwnerUsernameInput(@NotBlank String currentPassword) {}
     public record ChangePasswordInput(@NotBlank String currentPassword,
                                       @NotBlank @Size(max=72) String newPassword,
                                       @NotBlank @Size(max=72) String confirmPassword) {}
