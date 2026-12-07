@@ -174,6 +174,7 @@ class OrderServiceTest {
         when(payments.findByOrder_OrderNumber(created.orderNumber())).thenReturn(Optional.of(savedPayment));
         service.verifyOnlinePayment(created.orderNumber());
         when(orders.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(savedOrder));
+        when(orders.findAllByCustomer_IdOrderByCreatedAtDesc(1L)).thenReturn(List.of(savedOrder));
         when(payments.findByOrder_OrderNumber(created.orderNumber())).thenReturn(Optional.of(savedPayment));
         when(customers.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(savedCustomer));
         when(customers.findById(1L)).thenReturn(Optional.of(savedCustomer));
@@ -200,7 +201,7 @@ class OrderServiceTest {
             () -> service.confirmCashPayment(online.orderNumber())).getStatusCode().value());
     }
 
-    @Test void orderArrivedCompletesPaidOrderAndCannotBeRepeated() {
+    @Test void customerReceiptCompletesPaidReadyToServeOrderOnlyOnce() {
         stubPersistence();
         var created = service.create(request("GCASH"));
         ArgumentCaptor<ShopOrder> orderCaptor = ArgumentCaptor.forClass(ShopOrder.class);
@@ -211,15 +212,17 @@ class OrderServiceTest {
         PaymentRecord savedPayment = paymentCaptor.getValue();
         when(orders.findByOrderNumber(created.orderNumber())).thenReturn(Optional.of(savedOrder));
         when(payments.findByOrder_OrderNumber(created.orderNumber())).thenReturn(Optional.of(savedPayment));
+        when(orders.findByTrackingToken(savedOrder.getTrackingToken())).thenReturn(Optional.of(savedOrder));
 
         service.verifyOnlinePayment(created.orderNumber());
         service.updateStatus(created.orderNumber(), "CONFIRMED", null);
-        var completed = service.updateStatus(created.orderNumber(), "COMPLETED", null);
+        service.updateStatus(created.orderNumber(), "PREPARING", null);
+        service.updateStatus(created.orderNumber(), "READY_TO_SERVE", null);
+        var completed = service.confirmCustomerReceipt(savedOrder.getTrackingToken(), true);
 
         assertEquals("COMPLETED", completed.status());
         assertEquals("COMPLETED", savedOrder.getStatus());
-        assertEquals(409, org.junit.jupiter.api.Assertions.assertThrows(ResponseStatusException.class,
-            () -> service.updateStatus(created.orderNumber(), "COMPLETED", null)).getStatusCode().value());
+        assertEquals("COMPLETED", service.confirmCustomerReceipt(savedOrder.getTrackingToken(), true).status());
     }
 
     @Test void deletingAnOrderAlsoDeletesItsPaymentRecord() {
