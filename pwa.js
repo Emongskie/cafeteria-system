@@ -1,6 +1,5 @@
 (() => {
   const installButton = document.querySelector("#install-app");
-  const installHelpDialog = document.querySelector("#install-help-dialog");
   const offlineBanner = document.querySelector("#offline-banner");
   if (!installButton) return;
 
@@ -13,7 +12,6 @@
     const userAgent = window.navigator.userAgent || "";
     return platform === "android" || (/android/i.test(userAgent) && !/iphone|ipad|ipod/i.test(userAgent));
   };
-  const pwaSupported = () => window.isSecureContext && "serviceWorker" in navigator && !!document.querySelector('link[rel="manifest"]');
   const installedThisTab = () => { try { return sessionStorage.getItem(installedThisTabKey) === "1"; } catch { return false; } };
   const markInstalledThisTab = () => { try { sessionStorage.setItem(installedThisTabKey, "1"); } catch { /* The install event still hides the current button. */ } };
   const clearInstalledThisTab = () => { try { sessionStorage.removeItem(installedThisTabKey); } catch { /* Session storage is optional. */ } };
@@ -45,27 +43,15 @@
         await prompt.prompt();
         const choice = await prompt.userChoice;
         if (choice?.outcome === "accepted") return;
-      } catch { /* If the browser withdraws its prompt, offer the manual install steps. */ }
+        if (choice?.outcome === "dismissed") toast("Installation was cancelled.");
+      } catch {
+        toast("Chrome could not open the install dialog. Please try again.");
+      }
       updateInstallVisibility();
-      if (!standalone() && !installedThisTab()) showInstallHelp({ promptUnavailable: false });
       return;
     }
-    showInstallHelp({ promptUnavailable: true });
+    toast("Chrome has not made the app install dialog available yet. Please try again shortly.");
   });
-
-  function showInstallHelp({ promptUnavailable }) {
-    const note = document.querySelector("#install-help-note");
-    if (note) {
-      if (!pwaSupported()) {
-        note.textContent = "This browser does not expose full app-install support. In Chrome, try Add to Home screen; if that option is unavailable, update Chrome or use the site bookmark/shortcut option in your browser menu.";
-      } else if (promptUnavailable) {
-        note.textContent = "Chrome has not offered the automatic install prompt yet. Use Install app or Add to Home screen from its menu. If neither appears, update Chrome and open this page directly in Chrome rather than an in-app browser.";
-      } else {
-        note.textContent = "The automatic prompt was dismissed or unavailable. You can still try Install app or Add to Home screen from the browser menu.";
-      }
-    }
-    if (installHelpDialog?.showModal && !installHelpDialog.open) installHelpDialog.showModal();
-  }
 
   window.addEventListener("appinstalled", () => {
     installPrompt = null;
