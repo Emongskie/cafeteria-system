@@ -6,7 +6,7 @@ The app opens `https://kapeng-barako.onrender.com/`. Ordering, the cart, checkou
 
 ## Build
 
-The **Build Kapeng Barako Android APK** GitHub Actions workflow builds and aligns an unsigned release APK, installs and launches it on an Android 15 emulator, then packages the APK and Android's `apksigner` command-line tool. The release keystore remains local and the final APK is signed locally; no private signing material is sent to GitHub.
+The **Build Kapeng Barako Android APK** GitHub Actions workflow builds and aligns an unsigned release APK, then installs and launches a debug build on an Android 15 emulator. It packages the release APK and Android's `apksigner` command-line tool. The release keystore remains local and the final APK is signed locally; no private signing material is sent to GitHub.
 
 Keep a secure backup of the local signing keystore and passwords: Android requires the same signing key to install future app updates over this version.
 

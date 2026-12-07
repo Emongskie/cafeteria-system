@@ -37,7 +37,7 @@ jobs:
           gradle-version: '8.13'
 
       - name: Build release APK
-        run: gradle -p android-app --no-daemon assembleRelease
+        run: gradle -p android-app --no-daemon assembleRelease assembleDebug
 
       - name: Align APK and prepare local signing tool
         run: |
@@ -52,7 +52,7 @@ jobs:
           arch: x86_64
           profile: pixel_2
           script: |
-            adb install android-app/app/build/outputs/apk/release/app-release-unsigned.apk
+            adb install android-app/app/build/outputs/apk/debug/app-debug.apk
             adb shell am start -n com.kapengbarako.app/.MainActivity
             sleep 15
             adb shell pidof com.kapengbarako.app
