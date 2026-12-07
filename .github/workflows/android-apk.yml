@@ -1,0 +1,69 @@
+name: Build Kapeng Barako Android APK
+
+on:
+  push:
+    branches: [android-apk]
+    paths:
+      - 'android-app/**'
+      - '.github/workflows/android-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Build release APK
+        run: gradle -p android-app --no-daemon assembleRelease
+
+      - name: Align APK and prepare local signing tool
+        run: |
+          mkdir -p android-app/dist
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -f -v 4 android-app/app/build/outputs/apk/release/app-release-unsigned.apk android-app/dist/kapeng-barako-unsigned-aligned.apk
+          cp "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" android-app/dist/apksigner.jar
+
+      - name: Install and launch on Android emulator
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_2
+          script: |
+            adb install android-app/app/build/outputs/apk/release/app-release-unsigned.apk
+            adb shell am start -n com.kapengbarako.app/.MainActivity
+            sleep 15
+            adb shell pidof com.kapengbarako.app
+            adb shell uiautomator dump /sdcard/kapeng-window.xml
+            adb shell cat /sdcard/kapeng-window.xml > android-app/dist/emulator-window.xml
+            adb logcat -d -t 1200 > android-app/dist/emulator-logcat.txt
+
+      - name: Upload APK and local signing tool
+        uses: actions/upload-artifact@v4
+        with:
+          name: kapeng-barako-android-v1.0.0-build-package
+          path: android-app/dist/
+          if-no-files-found: error
+          retention-days: 90

@@ -2,3 +2,12 @@
 /target/
 /uploads/
 .env
+/android-app/**/*.jks
+/android-app/**/*.keystore
+/android-app/release.keystore
+/android-app/signing.properties
+/android-app/.signing-local.json
+/android-app/signing-pass.txt
+/android-app/app/build/
+/android-app/.gradle/
+/android-app/dist/
