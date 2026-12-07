@@ -56,7 +56,7 @@ async function prepareProductImage(file){
 }
 function toast(message) { const el=$("#toast"); el.textContent=message; el.classList.add("show"); clearTimeout(toast.timer); toast.timer=setTimeout(()=>el.classList.remove("show"),3500); }
 function methodName(method) { return ({GCASH:"GCash",MAYA:"Maya",CARD:"Debit / credit card",CASH:"Cash"})[String(method||"").toUpperCase()] || method || "—"; }
-function statusName(value) { const status=String(value||"Pending").toUpperCase();return ({PENDING_PAYMENT:"Pending Payment",PENDING_CONFIRMATION:"Pending Confirmation",PENDING:"Pending"})[status]||status.replaceAll("_"," "); }
+function statusName(value) { const status=String(value||"Pending").toUpperCase();return ({PENDING_PAYMENT:"Pending Payment",PENDING_CONFIRMATION:"Pending Confirmation",PENDING:"Pending",READY_TO_SERVE:"Ready to Serve"})[status]||status.replaceAll("_"," "); }
 function badge(value) { const slug=String(value||"pending").toLowerCase().replaceAll("_","-"); return '<span class="status-badge status-'+escapeHtml(slug)+'">'+escapeHtml(statusName(value))+'</span>'; }
 let viewTransitionAnimation=null;
 function setView(view) {
@@ -93,7 +93,7 @@ function inventoryStatus(item){return item.quantity===0?"No Stock":item.quantity
 function sortedInventoryAlerts(){return inventoryItems().filter(item=>item.quantity<=item.reorder).sort((a,b)=>(a.quantity===0?0:1)-(b.quantity===0?0:1)||a.quantity-b.quantity||a.name.localeCompare(b.name));}
 function renderOverview() {
   const paidCompleted=state.orders.filter(o=>o.paymentStatus==="PAID"&&o.status==="COMPLETED");
-  const pending=state.orders.filter(o=>["PENDING_CONFIRMATION","PENDING_PAYMENT","PENDING"].includes(o.status));
+  const pending=state.orders.filter(o=>!["COMPLETED","CANCELLED"].includes(o.status));
   const active=state.orders.filter(o=>!["COMPLETED","CANCELLED"].includes(o.status));
   const completed=state.orders.filter(o=>o.status==="COMPLETED");
   const low=sortedInventoryAlerts();
@@ -102,24 +102,30 @@ function renderOverview() {
   const sales=paidCompleted.filter(o=>new Date(o.createdAt).toLocaleDateString("en-CA",{timeZone:"Asia/Manila"})===todayPht()).reduce((s,o)=>s+Number(o.total),0);
   animateStat($("#sales-total"),Math.round(sales*100),value=>money(value/100)); animateStat($("#pending-orders"),active.length);
   animateStat($("#low-stock-items"),lowProducts.length);animateStat($("#no-stock-items"),noStockProducts.length);animateStat($("#completed-orders"),completed.length);
-  $("#incoming-count").textContent=pending.length;
-  const queueOrders=state.orders.filter(o=>!["COMPLETED","CANCELLED"].includes(o.status)).slice(0,6);
-  $("#queue-list").innerHTML=queueOrders.length?queueOrders.map(o=>{
-    const confirmed=["CONFIRMED","PREPARING","READY"].includes(o.status);
-    const verifyButton=o.status==="PENDING_CONFIRMATION"&&o.paymentMethod!=="CASH"&&o.paymentStatus==="PENDING"
-      ?'<button class="table-action queue-cash" data-verify-payment="'+escapeHtml(o.orderNumber)+'">Verify payment received</button>':'';
-    const canConfirm=(o.status==="PENDING_CONFIRMATION"&&(o.paymentMethod==="CASH"||o.paymentStatus==="PAID"))||(o.status==="PENDING"&&o.paymentStatus==="PAID");
-    const confirmButton=canConfirm?'<button class="table-action queue-confirm" data-confirm-order="'+escapeHtml(o.orderNumber)+'">Confirm Order</button>'
-      :confirmed?'<button class="table-action queue-confirm" disabled aria-disabled="true">Confirmed</button>':'';
-    const cashButton=o.paymentMethod==="CASH"&&o.paymentStatus==="PENDING_PAYMENT"&&!['CANCELLED','COMPLETED'].includes(o.status)
-      ?'<button class="table-action queue-cash" data-confirm-cash="'+escapeHtml(o.orderNumber)+'">Mark cash received · Paid</button>':'';
-    const cancelButton='<button class="table-action danger queue-cancel" data-cancel-order="'+escapeHtml(o.orderNumber)+'">Cancel Order</button>';
-    return '<div class="queue-entry"><span class="queue-mark">☕</span><span><b>'+escapeHtml(o.customerName||"Customer")+'</b><small>'+escapeHtml(o.orderNumber)+' · '+dateTime(o.createdAt)+'</small></span>'+badge(o.paymentStatus)+'<strong>'+money(o.total)+'</strong><div class="queue-actions"><button class="table-action" data-order-detail="'+escapeHtml(o.orderNumber)+'">Open Details</button>'+verifyButton+confirmButton+cashButton+cancelButton+'</div></div>';
-  }).join(""):'<div class="empty-inline">New customer orders will appear here.</div>';
+  $("#pending-order-count").textContent=pending.length;
+  $("#orders-active-count").textContent=pending.length;
+  $("#order-notice-title").textContent=pending.length?"You have received a new customer order!":"No new customer orders right now.";
   $("#stock-list").innerHTML=low.length?low.slice(0,8).map(item=>'<div class="stock-entry"><span><b>'+escapeHtml(item.name)+'</b><small>'+escapeHtml(item.kind==='supply'?'Supply':'Product')+'</small></span><b class="stock-alert-badge '+(item.quantity===0?'danger':'warning')+'">'+item.quantity+' left · '+inventoryStatus(item)+'</b></div>').join(""):'<div class="empty-inline">No low-stock or out-of-stock alerts.</div>';
   $("#payment-list").innerHTML=state.payments.length?state.payments.slice(0,6).map(p=>'<div class="payment-row"><span><b>'+escapeHtml(p.orderNumber)+'</b><small>'+methodName(p.method)+' · '+(p.simulated?"Simulated result · no charge or transfer":p.method==="CASH"?"Owner confirmation":escapeHtml(p.providerPaymentId||p.providerSessionId||"Reference pending"))+'</small></span>'+badge(p.status)+'<strong>'+money(p.amount)+'</strong></div>').join(""):'<div class="empty-inline">Payment records will appear here.</div>';
   const activities=state.dashboard?.recentActivities||[];
   $("#activity-list").innerHTML=activities.length?activities.slice(0,6).map(a=>'<div class="activity-entry"><b>'+escapeHtml(a.message)+'</b><small>'+dateTime(a.occurredAt)+'</small></div>').join(""):'<div class="empty-inline">No recent activity.</div>';
+  renderOrderQueue();
+}
+function renderOrderQueue(){
+  const queue=state.orders.filter(o=>!["COMPLETED","CANCELLED"].includes(o.status));
+  $("#queue-list").innerHTML=queue.length?queue.map(o=>{
+    const verify=o.status==="PENDING_CONFIRMATION"&&o.paymentMethod!=="CASH"&&o.paymentStatus==="PENDING"
+      ?'<button class="table-action queue-cash" data-verify-payment="'+escapeHtml(o.orderNumber)+'">Verify payment received</button>':'';
+    const confirm=o.status==="PENDING_CONFIRMATION"
+      ?'<button class="table-action queue-confirm" data-confirm-order="'+escapeHtml(o.orderNumber)+'">Confirm Order</button>':'';
+    const preparing=o.status==="CONFIRMED"?'<button class="table-action" data-start-preparing="'+escapeHtml(o.orderNumber)+'">Start Preparing</button>':'';
+    const ready=o.status==="PREPARING"?'<button class="table-action" data-ready-order="'+escapeHtml(o.orderNumber)+'">Ready to Serve</button>':'';
+    const readyInfo=["READY","READY_TO_SERVE"].includes(o.status)?'<span class="queue-ready-label">'+(o.customerReportedNotReceived?'Customer reports not received · needs follow-up':'Waiting for customer to confirm pickup')+'</span>':'';
+    const cash=o.paymentMethod==="CASH"&&o.paymentStatus==="PENDING_PAYMENT"&&o.status!=="CANCELLED"
+      ?'<button class="table-action queue-cash" data-confirm-cash="'+escapeHtml(o.orderNumber)+'">Confirm Cash Received</button>':'';
+    const cancel=o.status==="PENDING_CONFIRMATION"?'<button class="table-action danger queue-cancel" data-cancel-order="'+escapeHtml(o.orderNumber)+'">Cancel Order</button>':'';
+    return '<div class="queue-entry"><span class="queue-mark">☕</span><span><b>'+escapeHtml(o.customerName||"Customer")+'</b><small>'+escapeHtml(o.orderNumber)+' · '+dateTime(o.createdAt)+'</small><small>Order: '+badge(o.status)+'</small></span>'+badge(o.paymentStatus)+'<strong>'+money(o.total)+'</strong><div class="queue-actions"><button class="table-action" data-order-detail="'+escapeHtml(o.orderNumber)+'">Open Details</button>'+verify+confirm+preparing+ready+cash+cancel+readyInfo+'</div></div>';
+  }).join(""):'<div class="empty-inline">New customer orders will appear here.</div>';
 }
 function itemSummary(order) { return order.items.map(i=>i.quantity+" × "+i.name+" ("+i.size+")").join(", "); }
 function printOrder(order) {
@@ -129,17 +135,14 @@ function printOrder(order) {
   page.document.close();
 }
 function orderRow(o) {
-  const closed=["COMPLETED","CANCELLED"].includes(o.status);
-  const action=closed
-    ?'<button class="table-action" data-order-detail="'+escapeHtml(o.orderNumber)+'">Open Details</button>'
-    :'<button class="table-action" data-complete-order="'+escapeHtml(o.orderNumber)+'"'+(o.paymentStatus!=="PAID"?' disabled aria-disabled="true" title="Payment must be Paid before completion"':'')+'>Order Arrived</button>';
+  const action='<button class="table-action" data-order-detail="'+escapeHtml(o.orderNumber)+'">Open Details</button>';
   return '<div class="order-entry order-columns"><span><b>'+escapeHtml(o.orderNumber)+'</b><small>'+dateTime(o.createdAt)+'</small></span><span>'+escapeHtml(o.customerName||"Customer")+'<small>'+escapeHtml(o.contactNumber||"")+'</small></span><span>'+escapeHtml(itemSummary(o))+'</span><span>'+methodName(o.paymentMethod)+'<small>'+escapeHtml(statusName(o.paymentStatus))+'</small></span><span>'+badge(o.status)+'</span><b>'+money(o.total)+'</b>'+action+'</div>';
 }
 function renderOrders() {
   const matching=state.orders.filter(o=>{
     if(state.orderFilter==="ALL")return true;
     if(state.orderFilter==="PENDING")return ["PENDING_CONFIRMATION","PENDING","PENDING_PAYMENT"].includes(o.status);
-    if(state.orderFilter==="CONFIRMED")return ["CONFIRMED","PREPARING","READY"].includes(o.status);
+    if(state.orderFilter==="CONFIRMED")return ["CONFIRMED","PREPARING","READY","READY_TO_SERVE"].includes(o.status);
     return o.status===state.orderFilter;
   });
   const completed=state.orders.filter(o=>o.status==="COMPLETED");
@@ -186,7 +189,7 @@ async function loadEverything({announce=false}={}) {
     const nextAlerts=new Map([...products.filter(p=>p.stockQuantity!=null).map(p=>({key:"product:"+p.id,name:p.name,quantity:Number(p.stockQuantity),reorder:Number(p.reorderLevel??5)})),...supplies.map(s=>({key:"supply:"+s.id,name:s.name,quantity:Number(s.quantity),reorder:Number(s.reorderAt??0)}))].map(item=>[item.key,item.quantity===0?"NO_STOCK":item.quantity<=item.reorder?"LOW_STOCK":"IN_STOCK"]));
     const nextPayments=new Map(payments.map(p=>[p.orderNumber,p.status]));
     if(announce&&state.initialOrdersLoaded){
-      if(settings.newOrderNotifications)orders.filter(o=>!previousOrders.has(o.orderNumber)&&["PENDING","PENDING_PAYMENT"].includes(o.status)).forEach(o=>toast("New order "+o.orderNumber+" · "+money(o.total)));
+      if(settings.newOrderNotifications)orders.filter(o=>!previousOrders.has(o.orderNumber)&&["PENDING_CONFIRMATION","PENDING","PENDING_PAYMENT"].includes(o.status)).forEach(o=>toast("New order "+o.orderNumber+" · "+money(o.total)));
       if(settings.paymentNotifications)payments.filter(p=>previousPayments.has(p.orderNumber)&&previousPayments.get(p.orderNumber)!==p.status).forEach(p=>toast("Payment update · "+p.orderNumber+" · "+statusName(p.status)));
       for(const [key,status] of nextAlerts){const old=previousAlerts.get(key);if(old!==status&&((status==="NO_STOCK"&&settings.outOfStockNotifications)||(status==="LOW_STOCK"&&settings.lowStockNotifications))){const item=[...products.map(p=>({key:"product:"+p.id,name:p.name,quantity:p.stockQuantity})),...supplies.map(s=>({key:"supply:"+s.id,name:s.name,quantity:s.quantity}))].find(value=>value.key===key);if(item)toast(item.name+" · "+item.quantity+" left · "+statusName(status));}}
     }
@@ -199,7 +202,7 @@ function openOrder(orderNumber) {
   const o=state.orders.find(row=>row.orderNumber===orderNumber);if(!o)return;
   $("#order-dialog-title").textContent="Order "+o.orderNumber;
   const paid=o.paymentStatus==="PAID";
-  $("#order-detail-body").innerHTML='<dl class="detail-list"><dt>Customer</dt><dd>'+escapeHtml(o.customerName||"Customer")+'</dd><dt>Contact number</dt><dd>'+escapeHtml(o.contactNumber||"—")+'</dd><dt>Order date</dt><dd>'+dateTime(o.createdAt)+'</dd><dt>Payment method / status</dt><dd>'+methodName(o.paymentMethod)+' · '+badge(o.paymentStatus)+(o.simulated?'<br><small>Simulated result; no money was charged or transferred.</small>':'')+'</dd><dt>Order status</dt><dd>'+badge(o.status)+'</dd><dt>Items</dt><dd>'+o.items.map(i=>escapeHtml(i.name)+" · "+escapeHtml(i.size)+" · "+i.quantity+" × "+money(i.unitPrice)+" = "+money(i.lineTotal)).join("<br>")+'</dd><dt>Subtotal</dt><dd>'+money(o.total)+'</dd><dt>Total</dt><dd>'+money(o.total)+'</dd><dt>Customer instructions</dt><dd>'+escapeHtml(o.instructions||"None")+'</dd>'+(o.voidReason?'<dt>Cancellation reason</dt><dd>'+escapeHtml(o.voidReason)+'</dd>':'')+'</dl><div class="detail-actions">'+(paid?'<a class="table-action" href="/api/orders/'+encodeURIComponent(o.orderNumber)+'/receipt" target="_blank" rel="noopener">Download PDF receipt</a>':'')+'<button class="table-action" data-print-order="'+escapeHtml(o.orderNumber)+'">Print order details</button></div>';
+  $("#order-detail-body").innerHTML='<dl class="detail-list"><dt>Customer</dt><dd>'+escapeHtml(o.customerName||"Customer")+'</dd><dt>Contact number</dt><dd>'+escapeHtml(o.contactNumber||"—")+'</dd><dt>Order date</dt><dd>'+dateTime(o.createdAt)+'</dd><dt>Payment method / status</dt><dd>'+methodName(o.paymentMethod)+' · '+badge(o.paymentStatus)+(o.simulated?'<br><small>Simulated result; no money was charged or transferred.</small>':'')+'</dd><dt>Order status</dt><dd>'+badge(o.status)+'</dd>'+(o.customerReportedNotReceived?'<dt>Pickup follow-up</dt><dd>Customer reported that this order was not received. Please contact them or resolve at the counter.</dd>':'')+(o.customerReceivedAt?'<dt>Customer response</dt><dd>'+dateTime(o.customerReceivedAt)+'</dd>':'')+'<dt>Items</dt><dd>'+o.items.map(i=>escapeHtml(i.name)+" · "+escapeHtml(i.size)+" · "+i.quantity+" × "+money(i.unitPrice)+" = "+money(i.lineTotal)).join("<br>")+'</dd><dt>Subtotal</dt><dd>'+money(o.total)+'</dd><dt>Total</dt><dd>'+money(o.total)+'</dd><dt>Customer instructions</dt><dd>'+escapeHtml(o.instructions||"None")+'</dd>'+(o.voidReason?'<dt>Cancellation reason</dt><dd>'+escapeHtml(o.voidReason)+'</dd>':'')+'</dl><div class="detail-actions">'+(paid?'<a class="table-action" href="/api/orders/'+encodeURIComponent(o.orderNumber)+'/receipt" target="_blank" rel="noopener">Download PDF receipt</a>':'')+'<button class="table-action" data-print-order="'+escapeHtml(o.orderNumber)+'">Print order details</button></div>';
   $("#order-status-actions").replaceChildren();
   $("#order-delete-slot").innerHTML='<button class="table-action danger" type="button" data-delete-order="'+escapeHtml(o.orderNumber)+'">Delete Order</button><small>Deleting the order also removes its payment record and generated receipt.</small>';
   $("#order-dialog").showModal();
@@ -325,15 +328,12 @@ document.addEventListener("click",async event=>{
     catch(e){cancelOrder.disabled=false;toast(e.message);}
     return;
   }
-  const arrived=event.target.closest("[data-complete-order]");
-  if(arrived){
-    const button=arrived;button.disabled=true;
-    try{await updateOrderStatus(button.dataset.completeOrder,"COMPLETED",null);toast("Order marked Completed.");}
-    catch(e){button.disabled=false;toast(e.message);}
-    return;
-  }
+  const preparing=event.target.closest("[data-start-preparing]");
+  if(preparing){preparing.disabled=true;try{await updateOrderStatus(preparing.dataset.startPreparing,"PREPARING",null);toast("Order is being prepared.");}catch(e){preparing.disabled=false;toast(e.message);}return;}
+  const ready=event.target.closest("[data-ready-order]");
+  if(ready){ready.disabled=true;try{await updateOrderStatus(ready.dataset.readyOrder,"READY_TO_SERVE",null);toast("Customer notified that the order is ready to serve.");}catch(e){ready.disabled=false;toast(e.message);}return;}
   const cash=event.target.closest("[data-confirm-cash]");
-  if(cash){try{await api("/orders/"+encodeURIComponent(cash.dataset.confirmCash)+"/payment/confirm",{method:"POST"});$("#order-dialog").close();await loadEverything();toast("Cash payment marked Paid.");}catch(e){toast(e.message);}return;}
+  if(cash){cash.disabled=true;try{await api("/orders/"+encodeURIComponent(cash.dataset.confirmCash)+"/payment/confirm",{method:"POST"});$("#order-dialog").close();await loadEverything();toast("Cash payment marked Paid.");}catch(e){cash.disabled=false;toast(e.message);}return;}
   const nav=event.target.closest("[data-view]");if(nav){setView(nav.dataset.view);return;}
   const analyticsPeriod=event.target.closest("[data-analytics-period]");if(analyticsPeriod){document.querySelectorAll("[data-analytics-period]").forEach(button=>button.classList.toggle("active",button===analyticsPeriod));renderSalesChart();return;}
   const jump=event.target.closest("[data-jump]");if(jump){setView(jump.dataset.jump);return;}
@@ -421,7 +421,15 @@ $("#today-label").textContent=dateTime(new Date());
 $("#report-from").value=todayPht();$("#report-to").value=todayPht();
 loadEverything().then(()=>runReport().catch(()=>{}));
 setInterval(()=>loadEverything({announce:true}),15000);
-if("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(()=>{});
+if("serviceWorker" in navigator){
+  const hadController=!!navigator.serviceWorker.controller;
+  const buildMarker=document.currentScript?.src||"app.js";
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{
+    if(!hadController||sessionStorage.getItem("kapengBarakoWorkerReloaded")===buildMarker)return;
+    sessionStorage.setItem("kapengBarakoWorkerReloaded",buildMarker);location.reload();
+  });
+  navigator.serviceWorker.register("/sw.js").then(registration=>registration.update()).catch(()=>{});
+}
 
 const logoutForm=$("#logout-form"), signOutDialog=$("#signout-dialog");
 logoutForm.addEventListener("submit",event=>{if(logoutForm.dataset.confirmed==="yes")return;event.preventDefault();signOutDialog.showModal();});

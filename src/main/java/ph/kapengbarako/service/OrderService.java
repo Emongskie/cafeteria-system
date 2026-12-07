@@ -17,15 +17,17 @@ import org.springframework.web.server.ResponseStatusException;
 import ph.kapengbarako.dto.ApiDtos.CreateOrderRequest;
 import ph.kapengbarako.dto.ApiDtos.OrderDto;
 import ph.kapengbarako.dto.ApiDtos.OrderItemDto;
+import ph.kapengbarako.dto.ApiDtos.OrderSubmissionDto;
+import ph.kapengbarako.dto.ApiDtos.OrderTrackingDto;
 import ph.kapengbarako.dto.ApiDtos.PaymentDto;
 import ph.kapengbarako.entity.ActivityLog;
-import ph.kapengbarako.entity.CustomerProfile;
+import ph.kapengbarako.entity.CustomerRecord;
 import ph.kapengbarako.entity.OrderItem;
 import ph.kapengbarako.entity.PaymentRecord;
 import ph.kapengbarako.entity.Product;
 import ph.kapengbarako.entity.ShopOrder;
 import ph.kapengbarako.repository.ActivityLogRepository;
-import ph.kapengbarako.repository.CustomerRepository;
+import ph.kapengbarako.repository.CustomerRecordRepository;
 import ph.kapengbarako.repository.OrderRepository;
 import ph.kapengbarako.repository.PaymentRepository;
 import ph.kapengbarako.repository.ProductRepository;
@@ -37,21 +39,32 @@ public class OrderService {
     private final PaymentRepository payments;
     private final ActivityLogRepository activity;
     private final Clock clock;
-    private final CustomerRepository customers;
+    private final CustomerRecordRepository customers;
 
     public OrderService(OrderRepository orders, ProductRepository products, PaymentRepository payments,
                         ActivityLogRepository activity, Clock clock,
-                        CustomerRepository customers) {
+                        CustomerRecordRepository customers) {
         this.orders = orders; this.products = products; this.payments = payments; this.activity = activity;
         this.clock = clock; this.customers = customers;
     }
 
     @Transactional
     public OrderDto create(CreateOrderRequest request) {
-        return createOrder(request);
+        return createOrder(request, UUID.randomUUID().toString());
     }
 
-    private OrderDto createOrder(CreateOrderRequest request) {
+    @Transactional
+    public OrderSubmissionDto submit(CreateOrderRequest request, String requestKey) {
+        if (requestKey == null || requestKey.isBlank() || requestKey.length() > 80)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Order request key is missing. Please try again.");
+        ShopOrder previous = orders.findByClientRequestKey(requestKey).orElse(null);
+        if (previous != null) return new OrderSubmissionDto(previous.getOrderNumber(), previous.getTrackingToken());
+        OrderDto created = createOrder(request, requestKey);
+        ShopOrder saved = orders.findByOrderNumber(created.orderNumber()).orElseThrow();
+        return new OrderSubmissionDto(saved.getOrderNumber(), saved.getTrackingToken());
+    }
+
+    private OrderDto createOrder(CreateOrderRequest request, String requestKey) {
         String method = request.paymentMethod().trim().toUpperCase(Locale.ROOT);
         if (!List.of("GCASH", "MAYA", "CARD", "CASH").contains(method))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose GCash, Maya, card, or cash");
@@ -80,8 +93,14 @@ public class OrderService {
         String initialPaymentStatus = "CASH".equals(method) ? "PENDING_PAYMENT" : "PENDING";
         ShopOrder order = new ShopOrder(orderNumber, cleanName(request.customerName()), "PENDING_CONFIRMATION",
             method, initialPaymentStatus, total, null, BigDecimal.ZERO.setScale(2), now);
-        order.setCustomerDetails(request.contactNumber().trim(), cleanName(request.instructions()));
-        saveCustomerIfNew(order.getCustomerName(), order.getContactNumber());
+        String contact = request.contactNumber().trim();
+        order.setCustomerDetails(contact, cleanName(request.instructions()));
+        String name = order.getCustomerName() == null ? "Customer" : order.getCustomerName();
+        String normalizedContact = customerKey(contact);
+        CustomerRecord profile = customers.findAllByNameIgnoreCaseAndNormalizedContactOrderByCreatedAtAsc(name, normalizedContact)
+            .stream().findFirst().orElseGet(() -> customers.save(new CustomerRecord(name, contact, normalizedContact)));
+        order.setCustomer(profile);
+        order.setTracking(newTrackingToken(), requestKey);
         lineItems.forEach(order::addItem);
         orders.saveAndFlush(order);
         PaymentRecord payment = new PaymentRecord(order, method, "CASH".equals(method) ? "PENDING_PAYMENT" : "PENDING", total, now);
@@ -101,6 +120,44 @@ public class OrderService {
         return dto(order, payments.findByOrder_OrderNumber(orderNumber).orElse(null));
     }
 
+    @Transactional(readOnly = true)
+    public OrderTrackingDto track(String trackingToken) { return trackingDto(findTracked(trackingToken)); }
+
+    @Transactional
+    public OrderTrackingDto confirmCustomerReceipt(String trackingToken, boolean received) {
+        ShopOrder order = findTracked(trackingToken);
+        if ("COMPLETED".equals(order.getStatus())) return trackingDto(order);
+        if (!"READY_TO_SERVE".equals(order.getStatus()) && !"READY".equals(order.getStatus()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The owner has not marked this order Ready to Serve yet");
+        Instant now = Instant.now(clock);
+        order.markCustomerReceipt(received, now);
+        activity.save(new ActivityLog(received ? "Customer confirmed receipt of order: " + order.getOrderNumber()
+            : "Customer reported order not received: " + order.getOrderNumber(), now));
+        return trackingDto(order);
+    }
+
+    @Transactional
+    public void cancelTracked(String trackingToken) {
+        ShopOrder order = findTracked(trackingToken);
+        if (!"PENDING_CONFIRMATION".equals(order.getStatus()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only an order awaiting confirmation can be cancelled");
+        order.cancelPending();
+        activity.save(new ActivityLog("Customer cancelled order: " + order.getOrderNumber(), Instant.now(clock)));
+    }
+
+    private ShopOrder findTracked(String trackingToken) {
+        if (trackingToken == null || trackingToken.length() < 40)
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order tracking link is invalid");
+        return orders.findByTrackingToken(trackingToken)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order tracking link is invalid"));
+    }
+
+    private static String newTrackingToken() {
+        byte[] bytes = new byte[32];
+        new java.security.SecureRandom().nextBytes(bytes);
+        return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
     @Transactional
     public void cancel(String orderNumber) {
         ShopOrder order = orders.findByOrderNumber(orderNumber).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
@@ -113,21 +170,17 @@ public class OrderService {
     public OrderDto updateStatus(String orderNumber, String requestedStatus, String reason) {
         ShopOrder order = orders.findByOrderNumber(orderNumber).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
         String next = requestedStatus == null ? "" : requestedStatus.trim().toUpperCase(Locale.ROOT);
-        if (!List.of("CONFIRMED", "PREPARING", "READY", "COMPLETED", "CANCELLED").contains(next))
+        if (!List.of("CONFIRMED", "PREPARING", "READY_TO_SERVE", "READY", "CANCELLED").contains(next))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a valid order status");
         if ("COMPLETED".equals(order.getStatus()) || "CANCELLED".equals(order.getStatus()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This order is already closed");
-        if (!"CANCELLED".equals(next) && !"PAID".equals(order.getPaymentStatus()) && !"CASH".equals(order.getPaymentMethod()))
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Verify the online payment before accepting this order");
-        if ("COMPLETED".equals(next) && !"PAID".equals(order.getPaymentStatus()))
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Record payment before completing this order");
         if ("CANCELLED".equals(next) && (reason == null || reason.isBlank()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Add a reason before cancelling this order");
         boolean allowed = switch (next) {
             case "CONFIRMED" -> "PENDING_CONFIRMATION".equals(order.getStatus()) || "PENDING".equals(order.getStatus()) || "PENDING_PAYMENT".equals(order.getStatus());
             case "PREPARING" -> "CONFIRMED".equals(order.getStatus());
+            case "READY_TO_SERVE" -> "PREPARING".equals(order.getStatus());
             case "READY" -> "PREPARING".equals(order.getStatus());
-            case "COMPLETED" -> List.of("PENDING", "CONFIRMED", "PREPARING", "READY").contains(order.getStatus());
             case "CANCELLED" -> true;
             default -> false;
         };
@@ -160,7 +213,6 @@ public class OrderService {
         ShopOrder order = orders.findByOrderNumber(orderNumber).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
         if ("CASH".equals(order.getPaymentMethod())) throw new ResponseStatusException(HttpStatus.CONFLICT, "Cash payments must be confirmed after cash is received");
         if ("CANCELLED".equals(order.getStatus()) || "COMPLETED".equals(order.getStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT, "This order is already closed");
-        validateStockForConfirmation(order);
         PaymentRecord payment = payments.findByOrder_OrderNumber(orderNumber).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment record not found"));
         if (!"PENDING".equals(payment.getStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT, "This payment is no longer awaiting verification");
         Instant now = Instant.now(clock);
@@ -235,57 +287,31 @@ public class OrderService {
     @Transactional
     public List<ph.kapengbarako.dto.ApiDtos.CustomerDto> customers() {
         List<ShopOrder> allOrders = orders.findAllByOrderByCreatedAtDesc();
-        backfillCustomers(allOrders);
-        Map<String, List<ShopOrder>> grouped = groupCustomers(allOrders);
+        Map<Long, List<ShopOrder>> grouped = new LinkedHashMap<>();
+        for (ShopOrder order : allOrders) {
+            if (order.getCustomer() != null) grouped.computeIfAbsent(order.getCustomer().getId(), ignored -> new ArrayList<>()).add(order);
+        }
         return customers.findAllByOrderByCreatedAtDesc().stream()
-            .map(profile -> customerSummary(profile, grouped.getOrDefault(profile.getCustomerKey(), List.of())))
+            .map(profile -> customerSummary(profile, grouped.getOrDefault(profile.getId(), List.of())))
             .toList();
     }
 
     @Transactional
-    public ph.kapengbarako.dto.ApiDtos.CustomerDetailsDto customerDetails(String customerId) {
-        String key = customerKey(customerId);
-        List<ShopOrder> rows = orders.findAllByOrderByCreatedAtDesc().stream()
-            .filter(order -> key.equals(customerKey(order.getContactNumber()))).toList();
-        backfillCustomers(rows);
-        CustomerProfile profile = customers.findById(key).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Customer not found"));
+    public ph.kapengbarako.dto.ApiDtos.CustomerDetailsDto customerDetails(Long customerId) {
+        CustomerRecord profile = customers.findById(customerId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Customer not found"));
+        List<ShopOrder> rows = orders.findAllByCustomer_IdOrderByCreatedAtDesc(customerId);
         var details = rows.stream().map(order -> dto(order, payments.findByOrder_OrderNumber(order.getOrderNumber()).orElse(null))).toList();
         return new ph.kapengbarako.dto.ApiDtos.CustomerDetailsDto(customerSummary(profile, rows), details);
     }
 
-    private Map<String, List<ShopOrder>> groupCustomers(List<ShopOrder> rows) {
-        Map<String, List<ShopOrder>> grouped = new LinkedHashMap<>();
-        for (ShopOrder order : rows) {
-            String key = customerKey(order.getContactNumber());
-            if (!key.isBlank()) grouped.computeIfAbsent(key, ignored -> new ArrayList<>()).add(order);
-        }
-        return grouped;
-    }
-
-    private void backfillCustomers(List<ShopOrder> rows) {
-        var known = new java.util.HashSet<>(customers.findAll().stream().map(CustomerProfile::getCustomerKey).toList());
-        rows.stream().sorted(Comparator.comparing(ShopOrder::getCreatedAt)).forEach(order -> {
-            String key = customerKey(order.getContactNumber());
-            if (!key.isBlank() && known.add(key)) customers.save(new CustomerProfile(key,
-                order.getCustomerName() == null || order.getCustomerName().isBlank() ? "Customer" : order.getCustomerName().trim(),
-                order.getContactNumber().trim()));
-        });
-    }
-
-    private void saveCustomerIfNew(String name, String contactNumber) {
-        String key = customerKey(contactNumber);
-        if (key.isBlank() || customers.existsById(key)) return;
-        customers.save(new CustomerProfile(key, name == null || name.isBlank() ? "Customer" : name.trim(), contactNumber.trim()));
-    }
-
-    private ph.kapengbarako.dto.ApiDtos.CustomerDto customerSummary(CustomerProfile profile, List<ShopOrder> rows) {
-        BigDecimal spent = rows.stream().filter(order -> "PAID".equals(order.getPaymentStatus()))
+    private ph.kapengbarako.dto.ApiDtos.CustomerDto customerSummary(CustomerRecord profile, List<ShopOrder> rows) {
+        BigDecimal spent = rows.stream().filter(order -> "PAID".equals(order.getPaymentStatus()) && !"REFUNDED".equals(order.getPaymentStatus()))
             .map(ShopOrder::getTotal).reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
         List<String> orderNumbers = rows.stream().map(ShopOrder::getOrderNumber).toList();
         Instant first = rows.isEmpty() ? null : rows.get(rows.size() - 1).getCreatedAt();
         Instant last = rows.isEmpty() ? null : rows.get(0).getCreatedAt();
         String latest = orderNumbers.isEmpty() ? null : orderNumbers.get(0);
-        return new ph.kapengbarako.dto.ApiDtos.CustomerDto(profile.getCustomerKey(), profile.getName(), profile.getContactNumber(),
+        return new ph.kapengbarako.dto.ApiDtos.CustomerDto(profile.getId(), profile.getName(), profile.getContactNumber(),
             rows.size(), spent, first, last, latest, orderNumbers);
     }
 
@@ -326,6 +352,12 @@ public class OrderService {
         List<OrderItemDto> items = order.getItems().stream().map(item -> new OrderItemDto(item.getProductId(), item.getProductName(), item.getSizeLabel(), item.getUnitPrice(), item.getQuantity(), item.getLineTotal())).toList();
         return new OrderDto(order.getId(), order.getOrderNumber(), order.getCustomerName(), order.getContactNumber(), order.getInstructions(), order.getVoidReason(), order.getStatus(), order.getPaymentMethod(),
             order.getPaymentStatus(), order.getTotal(), order.getAmountReceived(), order.getChangeAmount(), order.getCreatedAt(),
-            payment == null ? null : payment.getCheckoutUrl(), items, payment != null && payment.isSimulated());
+            payment == null ? null : payment.getCheckoutUrl(), items, payment != null && payment.isSimulated(),
+            order.getCompletedAt(), order.getCustomerReceivedAt(), order.isCustomerReportedNotReceived());
+    }
+
+    private static OrderTrackingDto trackingDto(ShopOrder order) {
+        return new OrderTrackingDto(order.getOrderNumber(), order.getCustomerName(), order.getCreatedAt(), order.getStatus(),
+            order.getPaymentMethod(), order.getPaymentStatus(), order.getCompletedAt(), order.isCustomerReportedNotReceived());
     }
 }

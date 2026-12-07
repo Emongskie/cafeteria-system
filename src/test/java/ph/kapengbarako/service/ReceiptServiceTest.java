@@ -20,12 +20,14 @@ import ph.kapengbarako.entity.PaymentRecord;
 import ph.kapengbarako.repository.OrderRepository;
 import ph.kapengbarako.repository.OwnerProfileRepository;
 import ph.kapengbarako.repository.PaymentRepository;
+import ph.kapengbarako.repository.ShopSettingsRepository;
 
 @ExtendWith(MockitoExtension.class)
 class ReceiptServiceTest {
     @Mock OrderRepository orders;
     @Mock PaymentRepository payments;
     @Mock OwnerProfileRepository profiles;
+    @Mock ShopSettingsRepository settings;
 
     @Test void createsDownloadablePdfForPaidReceipt() throws Exception {
         var order = new ShopOrder("KB-TEST-1", "Test Customer", "COMPLETED", "GCASH", "PAID", new BigDecimal("151.00"),
@@ -36,7 +38,7 @@ class ReceiptServiceTest {
         payment.markPaid("pay_test_1",Instant.parse("2026-12-05T04:00:00Z"));
         when(payments.findByOrder_OrderNumber("KB-TEST-1")).thenReturn(Optional.of(payment));
         when(profiles.findById(1L)).thenReturn(Optional.empty());
-        var service = new ReceiptService(orders, payments, profiles,
+        var service = new ReceiptService(orders, payments, profiles, settings,
             Clock.fixed(Instant.parse("2026-12-05T04:00:00Z"), ZoneId.of("Asia/Manila")));
 
         byte[] pdf = service.createPdf("KB-TEST-1");
@@ -77,7 +79,7 @@ class ReceiptServiceTest {
         payment.markPaid("pay_test_2",Instant.parse("2026-12-05T04:00:00Z"));
         when(payments.findByOrder_OrderNumber("KB-TEST-LONG")).thenReturn(Optional.of(payment));
         when(profiles.findById(1L)).thenReturn(Optional.empty());
-        var service = new ReceiptService(orders, payments, profiles, Clock.systemUTC());
+        var service = new ReceiptService(orders, payments, profiles, settings, Clock.systemUTC());
 
         byte[] pdf = service.createPdf("KB-TEST-LONG");
         try (var document = org.apache.pdfbox.Loader.loadPDF(pdf)) {
@@ -99,7 +101,7 @@ class ReceiptServiceTest {
         when(payments.findByOrder_OrderNumber("KB-TEST-CASH")).thenReturn(Optional.of(
             new PaymentRecord(order, "CASH", "PENDING_PAYMENT", new BigDecimal("75.50"), Instant.parse("2026-12-05T04:00:00Z"))));
         when(profiles.findById(1L)).thenReturn(Optional.empty());
-        var service = new ReceiptService(orders, payments, profiles, Clock.systemUTC());
+        var service = new ReceiptService(orders, payments, profiles, settings, Clock.systemUTC());
 
         byte[] pdf = service.createPdf("KB-TEST-CASH");
         try (var document = org.apache.pdfbox.Loader.loadPDF(pdf)) {
@@ -118,7 +120,7 @@ class ReceiptServiceTest {
         when(orders.findByOrderNumber("KB-WAITING")).thenReturn(Optional.of(order));
         when(payments.findByOrder_OrderNumber("KB-WAITING")).thenReturn(Optional.of(payment));
         when(profiles.findById(1L)).thenReturn(Optional.empty());
-        var service=new ReceiptService(orders,payments,profiles,Clock.systemUTC());
+        var service=new ReceiptService(orders,payments,profiles,settings,Clock.systemUTC());
 
         assertEquals(409,org.junit.jupiter.api.Assertions.assertThrows(org.springframework.web.server.ResponseStatusException.class,
             ()->service.createPublicPdf("KB-WAITING")).getStatusCode().value());
@@ -138,7 +140,7 @@ class ReceiptServiceTest {
         when(payments.findByOrder_OrderNumber("KB-CASH-APPROVED")).thenReturn(Optional.of(payment));
         when(profiles.findById(1L)).thenReturn(Optional.empty());
 
-        byte[] pdf=new ReceiptService(orders,payments,profiles,Clock.systemUTC()).createPublicPdf("KB-CASH-APPROVED");
+        byte[] pdf=new ReceiptService(orders,payments,profiles,settings,Clock.systemUTC()).createPublicPdf("KB-CASH-APPROVED");
         assertTrue(new String(pdf,0,5,java.nio.charset.StandardCharsets.US_ASCII).startsWith("%PDF-"));
     }
 }

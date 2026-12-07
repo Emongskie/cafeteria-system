@@ -26,11 +26,11 @@ import org.springframework.web.server.ResponseStatusException;
 import ph.kapengbarako.dto.ApiDtos.CreateOrderRequest;
 import ph.kapengbarako.dto.ApiDtos.OrderLineInput;
 import ph.kapengbarako.entity.PaymentRecord;
-import ph.kapengbarako.entity.CustomerProfile;
+import ph.kapengbarako.entity.CustomerRecord;
 import ph.kapengbarako.entity.Product;
 import ph.kapengbarako.entity.ShopOrder;
 import ph.kapengbarako.repository.ActivityLogRepository;
-import ph.kapengbarako.repository.CustomerRepository;
+import ph.kapengbarako.repository.CustomerRecordRepository;
 import ph.kapengbarako.repository.OrderRepository;
 import ph.kapengbarako.repository.PaymentRepository;
 import ph.kapengbarako.repository.ProductRepository;
@@ -41,7 +41,7 @@ class OrderServiceTest {
     @Mock ProductRepository products;
     @Mock PaymentRepository payments;
     @Mock ActivityLogRepository activity;
-    @Mock CustomerRepository customers;
+    @Mock CustomerRecordRepository customers;
     private OrderService service;
     private Product product;
 
@@ -166,23 +166,25 @@ class OrderServiceTest {
         verify(payments).save(paymentCaptor.capture());
         ShopOrder savedOrder = orderCaptor.getValue();
         savedOrder.setCustomerDetails("+63 917-123-4567", savedOrder.getInstructions());
+        CustomerRecord savedCustomer = new CustomerRecord("Test Customer", "+63 917-123-4567", "09171234567");
+        org.springframework.test.util.ReflectionTestUtils.setField(savedCustomer, "id", 1L);
+        savedOrder.setCustomer(savedCustomer);
         PaymentRecord savedPayment = paymentCaptor.getValue();
-        CustomerProfile savedCustomer = new CustomerProfile("09171234567", "Test Customer", "+63 917-123-4567");
         when(orders.findByOrderNumber(created.orderNumber())).thenReturn(Optional.of(savedOrder));
         when(payments.findByOrder_OrderNumber(created.orderNumber())).thenReturn(Optional.of(savedPayment));
         service.verifyOnlinePayment(created.orderNumber());
         when(orders.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(savedOrder));
         when(payments.findByOrder_OrderNumber(created.orderNumber())).thenReturn(Optional.of(savedPayment));
         when(customers.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(savedCustomer));
-        when(customers.findById("09171234567")).thenReturn(Optional.of(savedCustomer));
+        when(customers.findById(1L)).thenReturn(Optional.of(savedCustomer));
 
         var customers = service.customers();
         assertEquals(1, customers.size());
-        assertEquals("09171234567", customers.getFirst().customerId());
+        assertEquals(1L, customers.getFirst().customerId());
         assertEquals(1, customers.getFirst().orderCount());
         assertEquals(new BigDecimal("151.00"), customers.getFirst().totalSpent());
 
-        var history = service.customerDetails("0917 123 4567");
+        var history = service.customerDetails(1L);
         assertEquals("Test Customer", history.customer().name());
         assertEquals(1, history.orders().size());
         assertEquals("Medium", history.orders().getFirst().items().getFirst().size());
@@ -234,8 +236,8 @@ class OrderServiceTest {
     }
 
     @Test void keepsSavedCustomerProfilesAfterTheirOrdersAreDeleted() {
-        CustomerProfile profile = new CustomerProfile("09171234567", "Returning Customer", "0917 123 4567");
-        when(customers.findAll()).thenReturn(List.of(profile));
+        CustomerRecord profile = new CustomerRecord("Returning Customer", "0917 123 4567", "09171234567");
+        org.springframework.test.util.ReflectionTestUtils.setField(profile, "id", 5L);
         when(customers.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(profile));
         when(orders.findAllByOrderByCreatedAtDesc()).thenReturn(List.of());
 

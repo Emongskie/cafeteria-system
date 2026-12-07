@@ -17,7 +17,7 @@ import ph.kapengbarako.dto.ApiDtos.CreateOrderRequest;
 import ph.kapengbarako.dto.ApiDtos.OrderLineInput;
 import ph.kapengbarako.entity.Product;
 import ph.kapengbarako.repository.ActivityLogRepository;
-import ph.kapengbarako.repository.CustomerRepository;
+import ph.kapengbarako.repository.CustomerRecordRepository;
 import ph.kapengbarako.repository.OrderRepository;
 import ph.kapengbarako.repository.PaymentRepository;
 import ph.kapengbarako.repository.ProductRepository;
@@ -34,7 +34,7 @@ class OrderApprovalPersistenceTest {
     @Autowired ProductRepository products;
     @Autowired PaymentRepository payments;
     @Autowired ActivityLogRepository activity;
-    @Autowired CustomerRepository customers;
+    @Autowired CustomerRecordRepository customers;
 
     private OrderService service;
     private Product product;
@@ -87,5 +87,31 @@ class OrderApprovalPersistenceTest {
         assertEquals("PAID", savedPayment.getStatus());
         assertEquals("PAID", savedOrder.getPaymentStatus());
         assertEquals("CONFIRMED", savedOrder.getStatus());
+    }
+
+    @Test void customerIdentityAndTrackingPersistWithoutMergingDifferentNamesOnSharedPhone() {
+        var firstRequest = new CreateOrderRequest(List.of(new OrderLineInput(product.getId(), 1, "Small")), "CASH",
+            null, "Goku", "09170000002", null);
+        var first = service.submit(firstRequest, "request-goku-1");
+        var retry = service.submit(firstRequest, "request-goku-1");
+        assertEquals(first.orderNumber(), retry.orderNumber());
+        assertEquals(first.trackingToken(), retry.trackingToken());
+        assertEquals(1, orders.count());
+
+        var secondRequest = new CreateOrderRequest(List.of(new OrderLineInput(product.getId(), 1, "Small")), "CASH",
+            null, "Betlog", "09170000002", null);
+        var second = service.submit(secondRequest, "request-betlog-1");
+        var savedFirst = orders.findByOrderNumber(first.orderNumber()).orElseThrow();
+        var savedSecond = orders.findByOrderNumber(second.orderNumber()).orElseThrow();
+        assertEquals(2, customers.count());
+        assertFalse(savedFirst.getCustomer().getId().equals(savedSecond.getCustomer().getId()));
+        assertEquals("Goku", service.track(first.trackingToken()).customerName());
+
+        service.updateStatus(first.orderNumber(), "CONFIRMED", null);
+        service.updateStatus(first.orderNumber(), "PREPARING", null);
+        service.updateStatus(first.orderNumber(), "READY_TO_SERVE", null);
+        var received = service.confirmCustomerReceipt(first.trackingToken(), true);
+        assertEquals("COMPLETED", received.status());
+        assertEquals("COMPLETED", orders.findByOrderNumber(first.orderNumber()).orElseThrow().getStatus());
     }
 }

@@ -12,5 +12,8 @@ public interface OrderRepository extends JpaRepository<ShopOrder, Long> {
     List<ShopOrder> findByCreatedAtBetweenOrderByCreatedAtAsc(Instant from, Instant to);
     List<ShopOrder> findByCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtAsc(Instant from, Instant to);
     Optional<ShopOrder> findByOrderNumber(String orderNumber);
+    Optional<ShopOrder> findByClientRequestKey(String clientRequestKey);
+    Optional<ShopOrder> findByTrackingToken(String trackingToken);
+    List<ShopOrder> findAllByCustomer_IdOrderByCreatedAtDesc(Long customerId);
     List<ShopOrder> findAllByOrderByCreatedAtDesc();
 }

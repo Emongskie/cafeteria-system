@@ -1,5 +1,5 @@
 const $ = (selector, root = document) => root.querySelector(selector);
-const state = { products: [], cart: new Map(), category: "All", search: "", payment: "GCASH", orderPollTimer: null, orderPollId: 0 };
+const state = { products: [], cart: new Map(), category: "All", search: "", payment: "GCASH", orderRequestKey: null, orderRequestPayload: null };
 const money = value => new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" }).format(Number(value || 0));
 const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, ch => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[ch]));
 const photoByCategory = category => {
@@ -83,37 +83,57 @@ async function placeOrder(event) {
   error.textContent = "";
   const rows = [...state.cart.values()];
   if (!rows.length) return;
+  let trackingTab = null;
+  try {
+    trackingTab = window.open("about:blank", "_blank");
+    if (trackingTab) { trackingTab.opener = null; trackingTab.document.write("<!doctype html><title>Kapeng Barako · Order Update</title><body style='font:16px Arial;padding:40px;color:#4b2618'>Preparing your secure order tracking page…</body>"); trackingTab.document.close(); }
+  } catch { trackingTab = null; }
   button.disabled = true; button.textContent = "Placing your order…";
   try {
+    const payload = {
+      items: rows.map(({ product, quantity, size }) => ({ productId: Number(product.id), quantity, size })),
+      paymentMethod: state.payment,
+      customerName: $("#customer-name").value.trim(),
+      contactNumber: $("#customer-phone").value.trim(),
+      instructions: $("#customer-instructions").value.trim() || null
+    };
+    const payloadKey = JSON.stringify(payload);
+    if (!state.orderRequestKey || state.orderRequestPayload !== payloadKey) {
+      state.orderRequestKey = crypto.randomUUID ? crypto.randomUUID() : "kb-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+      state.orderRequestPayload = payloadKey;
+    }
     const csrfResponse = await fetch("/api/csrf", { credentials: "same-origin" });
     if (!csrfResponse.ok) throw new Error("Please refresh the page and try again.");
     const csrf = await csrfResponse.json();
     const response = await fetch("/api/public/orders", {
       method: "POST", credentials: "same-origin",
-      headers: { "Content-Type": "application/json", "X-XSRF-TOKEN": csrf.token },
-      body: JSON.stringify({
-        items: rows.map(({ product, quantity, size }) => ({ productId: Number(product.id), quantity, size })),
-        paymentMethod: state.payment,
-        customerName: $("#customer-name").value.trim(),
-        contactNumber: $("#customer-phone").value.trim(),
-        instructions: $("#customer-instructions").value.trim() || null
-      })
+      headers: { "Content-Type": "application/json", "X-XSRF-TOKEN": csrf.token, "Idempotency-Key": state.orderRequestKey },
+      body: JSON.stringify(payload)
     });
     const order = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(order.message || "We couldn’t place that order. Please try again.");
-    sessionStorage.setItem("kapengBarakoPendingOrder",order.orderNumber);
+    const trackingUrl = "/track.html?token=" + encodeURIComponent(order.trackingToken);
+    localStorage.setItem("kapengBarakoLastTracking", trackingUrl);
+    const trackLink = $("#track-latest-link"); trackLink.href = trackingUrl; trackLink.hidden = false;
+    if (trackingTab) trackingTab.location.replace(trackingUrl);
+    else toast("Your order was placed. Use Track order in the header to open its updates.");
+    state.orderRequestKey = null; state.orderRequestPayload = null;
     state.cart.clear();renderCart();
     $("#customer-name").value="";$("#customer-phone").value="";$("#customer-instructions").value="";
     $("#cart-dialog").close();
-    await showOrderWaiting(order.orderNumber);
+    $("#menu").scrollIntoView({behavior:"smooth"});
+    if (trackingTab) trackingTab.focus();
   } catch (errorValue) {
     error.textContent = errorValue.message || "We couldn’t place that order. Please try again.";
+    if (trackingTab) trackingTab.close();
   } finally {
     button.innerHTML = 'Place your order <span>↗</span>';
     button.disabled = state.cart.size === 0;
   }
 }
 $("#year").textContent = new Date().getFullYear();
+const savedTrackingUrl = localStorage.getItem("kapengBarakoLastTracking");
+if (savedTrackingUrl && /^\/track\.html\?token=[A-Za-z0-9_-]{40,}$/.test(savedTrackingUrl)) { $("#track-latest-link").href = savedTrackingUrl; $("#track-latest-link").hidden = false; }
 $("#cart-open").addEventListener("click", () => $("#cart-dialog").showModal());
 $("#cart-close").addEventListener("click", () => $("#cart-dialog").close());
 $("#clear-bag-open").addEventListener("click",()=>{if(state.cart.size)$("#clear-bag-dialog").showModal();});
@@ -140,7 +160,6 @@ $("#product-grid").addEventListener("change", event => {
 $("#bag-items").addEventListener("click", event => {
   const button = event.target.closest("[data-step]"); if (button) changeQuantity(button.dataset.key, button.dataset.step);
 });
-document.querySelectorAll("[data-close-success]").forEach(button => button.addEventListener("click", () => $("#success-dialog").close()));
 $("#payment-confirm-close").addEventListener("click", () => $("#payment-confirm-dialog").close());
 $("#payment-confirm-submit").addEventListener("click", () => { $("#payment-confirm-dialog").close(); placeOrder(); });
 document.querySelectorAll("[data-payment]").forEach(button => button.addEventListener("click", () => {
@@ -184,68 +203,6 @@ loadMenu().catch(() => {
   toast("We couldn’t load the menu.");
 });
 renderPaymentInstructions();
-async function showOrderConfirmation(orderNumber) {
-  const order = await fetch("/api/public/orders/" + encodeURIComponent(orderNumber), { credentials: "same-origin" }).then(r => r.ok ? r.json() : Promise.reject(new Error("Order not found")));
-  await showApprovedOrder(order);
-}
-function publicPaymentStatus(order){
-  if(order.paymentStatus==="PENDING_PAYMENT")return "Pending Payment";
-  if(order.paymentStatus==="PENDING")return order.status==="PENDING_CONFIRMATION"?"Awaiting Confirmation":"Pending";
-  return statusLabel(order.paymentStatus);
-}
-function statusLabel(value){return String(value||"").toLowerCase().replaceAll("_"," ").replace(/\b\w/g,letter=>letter.toUpperCase());}
-async function showApprovedOrder(order) {
-  const title = $("#confirmation-title"); const message = $("#confirmation-message");
-  title.textContent = "Your order has been successfully placed!";
-  message.textContent = order.paymentMethod === "CASH"&&order.paymentStatus!=="PAID"
-    ? "The owner confirmed your order. Payment remains Pending Payment until the cash is received."
-    : "The owner approved your order and verified that its payment was received.";
-  const orderedItems=order.items.map(item=>escapeHtml(item.name)+" · "+escapeHtml(item.size)+" · "+item.quantity+" × "+money(item.unitPrice)+" = "+money(item.lineTotal)).join("<br>");
-  const paymentStatus=publicPaymentStatus(order);
-  $("#success-order").innerHTML = '<b>Order Number</b>: '+escapeHtml(order.orderNumber)+'<br><b>Customer</b>: '+escapeHtml(order.customerName||"Customer")+'<br><b>Contact</b>: '+escapeHtml(order.contactNumber||"—")+'<br><b>Order Date</b>: '+new Intl.DateTimeFormat("en-PH",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Manila"}).format(new Date(order.createdAt))+" PHT<br><b>Products</b><br>"+orderedItems+'<br><b>Subtotal</b>: '+money(order.total)+'<br><b>Total</b>: '+money(order.total)+'<br><b>Payment Method</b>: '+escapeHtml(paymentLabel(order.paymentMethod))+'<br><b>Payment Status</b>: '+escapeHtml(paymentStatus);
-  const receipt = "/api/public/orders/" + encodeURIComponent(order.orderNumber) + "/receipt";
-  $("#customer-download-receipt").href = receipt;
-  $("#customer-print-receipt").onclick = () => window.open(receipt + "?download=false", "_blank", "noopener");
-  sessionStorage.removeItem("kapengBarakoPendingOrder");
-  $("#success-dialog").showModal();
-}
-function orderApproved(order){
-  const approved=["CONFIRMED","PREPARING","READY","COMPLETED"].includes(order.status);
-  return approved&&(order.paymentMethod==="CASH"||order.paymentStatus==="PAID");
-}
-function showOrderWaiting(orderNumber){
-  const pollId=++state.orderPollId;
-  clearTimeout(state.orderPollTimer);
-  $(".waiting-coffee-loader").hidden=false;$("#order-wait-title").textContent="PLEASE WAIT";$(".waiting-submitted").textContent="Your order has been submitted successfully!";
-  $("#wait-order-number").textContent=orderNumber;
-  $("#wait-payment-status").textContent="Awaiting Confirmation";
-  $("#wait-order-status").textContent="Pending Confirmation";
-  $("#waiting-live-message").textContent="Checking for the owner’s confirmation…";
-  if(!$("#order-wait-dialog").open)$("#order-wait-dialog").showModal();
-  const poll=async()=>{
-    if(pollId!==state.orderPollId)return;
-    try{
-      const response=await fetch("/api/public/orders/"+encodeURIComponent(orderNumber),{credentials:"same-origin"});
-      if(!response.ok)throw new Error("Could not check order status yet.");
-      const order=await response.json();
-      $("#wait-order-status").textContent=statusLabel(order.status);
-      $("#wait-payment-status").textContent=order.status==="PENDING_CONFIRMATION"?"Awaiting Confirmation":publicPaymentStatus(order);
-      if(order.status==="CANCELLED"){
-        sessionStorage.removeItem("kapengBarakoPendingOrder");$(".waiting-coffee-loader").hidden=true;
-        $("#waiting-live-message").textContent="The shop owner cancelled this order. Please contact the shop if you need help.";return;
-      }
-      if(orderApproved(order)){
-        clearTimeout(state.orderPollTimer);$("#order-wait-dialog").close();await showApprovedOrder(order);return;
-      }
-      $("#waiting-live-message").textContent="Your order is waiting for the shop owner to review it. Keep this page open for updates.";
-    }catch(error){$("#waiting-live-message").textContent="We couldn’t check the order just now. We’ll try again shortly.";}
-    state.orderPollTimer=setTimeout(poll,3500);
-  };
-  poll();
-}
-$("#waiting-back-shop").addEventListener("click",()=>{state.orderPollId++;clearTimeout(state.orderPollTimer);sessionStorage.removeItem("kapengBarakoPendingOrder");$("#order-wait-dialog").close();$("#menu").scrollIntoView({behavior:"smooth"});});
-$("#success-dialog").addEventListener("close",()=>{$("#menu").scrollIntoView({behavior:"smooth"});});
-const resumedOrder=sessionStorage.getItem("kapengBarakoPendingOrder");if(resumedOrder)showOrderWaiting(resumedOrder);
 fetch("/api/public/business").then(r=>r.ok?r.json():null).then(business=>{if(business){$("#business-name").textContent=business.name;$("#business-owner").textContent=business.ownerName;$("#business-location").textContent=business.location;$("#business-days").textContent=business.businessDays;$("#business-hours").textContent=business.businessHours;$("#business-telephone b").textContent=business.telephone;$("#business-mobile b").textContent=business.mobile;$("#business-telephone").href="tel:"+business.telephone.replace(/[^\d+]/g,"");$("#business-mobile").href="tel:"+business.mobile.replace(/[^\d+]/g,"");}}).catch(()=>{});
 const heroWrap=$(".hero-image-wrap"),heroImage=$(".hero-image"),heroVideo=$("#hero-video"),heroCommercial=$("#hero-commercial-video"),heroLoading=$("#hero-video-loading");
 const heroSlides=[{caption:"BREWED IN ANTIPOLO",video:null},{caption:"A FRESHLY POURED CUP",video:heroVideo,src:"/coffee-pour.mp4"},{caption:"KAPENG BARAKO · PARA SA PUSO",video:heroCommercial,src:"/coffee-commercial.mp4"}];

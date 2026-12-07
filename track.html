@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#25130d"><meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="/kapeng-barako-logo.png" type="image/png"><link rel="stylesheet" href="track.css">
+  <title>Kapeng Barako · Order Update</title>
+</head>
+<body class="track-page">
+  <main class="track-shell">
+    <a class="track-brand" href="/"><img src="/kapeng-barako-logo.png" width="54" height="54" alt=""><span><b>KAPENG BARAKO</b><small>PARA SA PUSO MONG GINAGO.</small></span></a>
+    <section class="track-card" aria-live="polite">
+      <div class="track-cup" aria-hidden="true"><span>☕</span></div>
+      <span class="track-kicker">KAPENG BARAKO · ORDER UPDATE</span>
+      <h1 id="track-title">PLEASE WAIT</h1>
+      <p class="track-message" id="track-message">Your order has been submitted successfully!</p>
+      <p id="track-guidance">Please wait for the confirmation of your order and payment from the shop owner.</p>
+      <div class="track-order-number"><small>ORDER NUMBER</small><b id="order-number">Loading…</b></div>
+      <dl class="track-details">
+        <div><dt>Customer</dt><dd id="customer-name">—</dd></div>
+        <div><dt>Order date</dt><dd id="order-date">—</dd></div>
+        <div><dt>Order status</dt><dd id="order-status">—</dd></div>
+        <div><dt>Payment method</dt><dd id="payment-method">—</dd></div>
+        <div><dt>Payment status</dt><dd id="payment-status">—</dd></div>
+      </dl>
+      <div id="ready-actions" class="track-actions" hidden>
+        <h2>Have you received your order?</h2>
+        <button class="track-primary" id="received-yes" type="button">Yes, I Received My Order</button>
+        <button class="track-secondary" id="received-no" type="button">No, I Haven't Received It</button>
+      </div>
+      <div id="not-received-panel" class="track-contact" hidden>
+        <h2>We're sorry about that!</h2>
+        <p>We apologize that you haven't received your order yet. Please contact our staff or the shop owner for assistance.</p>
+        <a id="track-phone" href="tel:">Call the shop</a>
+        <a id="track-mobile" href="tel:">Call the shop</a>
+      </div>
+      <div id="thank-you-panel" class="track-thank-you" hidden>
+        <span class="track-check">✓</span>
+        <h2>THANK YOU FOR CHOOSING KAPENG BARAKO!</h2>
+        <p>We hope you enjoyed your coffee and had a wonderful experience with us.</p>
+        <p>Your order has been successfully completed.</p>
+        <b class="track-tagline">Para sa Puso mong GinaGo.</b>
+        <div class="track-feedback"><h3>We'd Love Your Feedback!</h3><p>Your feedback helps us serve you better.</p><img src="/feedback-qr.png" width="160" height="160" alt="Customer feedback QR code"><a href="/feedback-qr.png" target="_blank" rel="noopener">Give Feedback</a></div>
+        <a class="track-receipt" id="tracking-receipt" href="#" target="_blank" rel="noopener">Download Receipt (PDF)</a>
+      </div>
+      <p class="track-error" id="track-error" role="status"></p>
+      <a class="track-back" href="/">Back to the shop</a>
+    </section>
+  </main>
+  <script src="track.js"></script>
+</body>
+</html>

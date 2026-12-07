@@ -36,7 +36,13 @@ public final class ApiDtos {
     public record OrderDto(Long id, String orderNumber, String customerName, String contactNumber, String instructions,
                            String voidReason, String status, String paymentMethod,
                            String paymentStatus, BigDecimal total, BigDecimal amountReceived, BigDecimal changeAmount,
-                           Instant createdAt, String checkoutUrl, List<OrderItemDto> items, boolean simulated) {}
+                           Instant createdAt, String checkoutUrl, List<OrderItemDto> items, boolean simulated,
+                           Instant completedAt, Instant customerReceivedAt, boolean customerReportedNotReceived) {}
+    public record OrderSubmissionDto(String orderNumber, String trackingToken) {}
+    public record OrderTrackingDto(String orderNumber, String customerName, Instant createdAt, String status,
+                                   String paymentMethod, String paymentStatus, Instant completedAt,
+                                   boolean customerReportedNotReceived) {}
+    public record OrderReceiptConfirmationInput(boolean received) {}
     public record PaymentDto(Long id, String orderNumber, String method, String status, BigDecimal amount,
                              String providerSessionId, String providerPaymentId, Instant createdAt, Instant updatedAt,
                              boolean simulated) {}
@@ -47,7 +53,7 @@ public final class ApiDtos {
     public record SupplyInput(@NotBlank @Size(max=120) String name, @NotBlank @Size(max=40) String unit,
                               @Min(0) int quantity, @Min(0) int reorderAt) {}
     public record SupplyDto(Long id, String name, String unit, int quantity, int reorderAt, Instant updatedAt) {}
-    public record CustomerDto(String customerId, String name, String contactNumber, long orderCount, BigDecimal totalSpent,
+    public record CustomerDto(Long customerId, String name, String contactNumber, long orderCount, BigDecimal totalSpent,
                               Instant firstOrderAt, Instant lastOrderAt, String latestOrderNumber, List<String> orderNumbers) {}
     public record CustomerDetailsDto(CustomerDto customer, List<OrderDto> orders) {}
     public record BusinessDto(String name, String tagline, String ownerName, String location, String telephone,

@@ -28,6 +28,7 @@ import ph.kapengbarako.entity.ShopOrder;
 import ph.kapengbarako.repository.OrderRepository;
 import ph.kapengbarako.repository.OwnerProfileRepository;
 import ph.kapengbarako.repository.PaymentRepository;
+import ph.kapengbarako.repository.ShopSettingsRepository;
 
 @Service
 public class ReceiptService {
@@ -42,12 +43,15 @@ public class ReceiptService {
     private final OrderRepository orders;
     private final PaymentRepository payments;
     private final OwnerProfileRepository profiles;
+    private final ShopSettingsRepository settings;
     private final Clock clock;
 
-    public ReceiptService(OrderRepository orders, PaymentRepository payments, OwnerProfileRepository profiles, Clock clock) {
+    public ReceiptService(OrderRepository orders, PaymentRepository payments, OwnerProfileRepository profiles,
+                          ShopSettingsRepository settings, Clock clock) {
         this.orders = orders;
         this.payments = payments;
         this.profiles = profiles;
+        this.settings = settings;
         this.clock = clock;
     }
 
@@ -57,12 +61,24 @@ public class ReceiptService {
     @Transactional(readOnly = true)
     public byte[] createPublicPdf(String orderNumber) { return createPdf(orderNumber, true); }
 
+    @Transactional(readOnly = true)
+    public byte[] createTrackedPdf(String trackingToken) {
+        ShopOrder order = orders.findByTrackingToken(trackingToken)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order tracking link is invalid"));
+        return createPdf(order, true);
+    }
+
     private byte[] createPdf(String orderNumber, boolean customerVisible) {
         ShopOrder order = orders.findByOrderNumber(orderNumber).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        return createPdf(order, customerVisible);
+    }
+
+    private byte[] createPdf(ShopOrder order, boolean customerVisible) {
+        String orderNumber = order.getOrderNumber();
         var payment = payments.findByOrder_OrderNumber(orderNumber)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The saved payment record is not available for this order"));
         if (customerVisible) {
-            boolean approved = java.util.List.of("CONFIRMED", "PREPARING", "READY", "COMPLETED").contains(order.getStatus());
+            boolean approved = java.util.List.of("CONFIRMED", "PREPARING", "READY", "READY_TO_SERVE", "COMPLETED").contains(order.getStatus());
             boolean verifiedPayment = "CASH".equals(order.getPaymentMethod())
                 || ("PAID".equals(order.getPaymentStatus()) && "PAID".equals(payment.getStatus()));
             if (!approved || !verifiedPayment)
@@ -70,6 +86,7 @@ public class ReceiptService {
         }
         OwnerDto profile = profiles.findById(1L).map(p -> new OwnerDto(p.getName(), p.getTagline(), p.getPhotoUrl(), p.getLocation()))
             .orElse(new OwnerDto("Owner", "Para sa puso mong ginago.", "/kapeng-barako-logo.png", "Antipolo City, Rizal, Philippines"));
+        var shop = settings.findById(1L).orElse(null);
         OrderDto dto = OrderService.dto(order, payment);
 
         try (PDDocument document = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
@@ -83,7 +100,8 @@ public class ReceiptService {
                 boolean lastPage = pageIndex == pageCount - 1;
                 try (PDPageContentStream stream = new PDPageContentStream(document, page)) {
                     paintBackground(stream, page);
-                    writeHeader(stream, dto, profile, brandLogo, pageIndex + 1, pageCount, page);
+                    writeHeader(stream, dto, profile, shop == null ? null : shop.getOwnerName(), shop == null ? null : shop.getTelephone(),
+                        shop == null ? null : shop.getMobile(), brandLogo, pageIndex + 1, pageCount, page);
                     float y = 374;
                     int end = Math.min(dto.items().size(), itemIndex + 10);
                     while (itemIndex < end) {
@@ -155,7 +173,9 @@ public class ReceiptService {
         stream.fill();
     }
 
-    private static void writeHeader(PDPageContentStream stream, OrderDto order, OwnerDto profile, PDImageXObject brandLogo, int page, int pageCount, PDPage pdfPage) throws IOException {
+    private static void writeHeader(PDPageContentStream stream, OrderDto order, OwnerDto profile, String ownerName,
+                                    String telephone, String mobile, PDImageXObject brandLogo, int page,
+                                    int pageCount, PDPage pdfPage) throws IOException {
         float width = pdfPage.getMediaBox().getWidth();
         stream.setNonStrokingColor(COFFEE);
         stream.addRect(0, 477, width, 118);
@@ -164,6 +184,9 @@ public class ReceiptService {
         text(stream, "KAPENG BARAKO", 143, 559, 18, true, new Color(255, 248, 236));
         text(stream, shorten(profile.tagline() == null ? "Para sa puso mong ginago." : profile.tagline(), 36), 144, 539, 8, false, new Color(233, 214, 187));
         text(stream, shorten(profile.location() == null ? "Antipolo City, Rizal, Philippines" : profile.location(), 36), 144, 522, 7, false, new Color(233, 214, 187));
+        text(stream, "Owner: " + shorten(ownerName == null || ownerName.isBlank() ? "Owner" : ownerName, 24)
+            + "  ·  Tel: " + shorten(telephone == null ? "" : telephone, 16)
+            + "  ·  Mobile: " + shorten(mobile == null ? "" : mobile, 16), 144, 505, 6, false, new Color(233, 214, 187));
         text(stream, "CUSTOMER RECEIPT", 38, 454, 8, true, CARAMEL);
         text(stream, order.orderNumber(), 38, 436, 12, true, ESPRESSO);
         text(stream, DATE.format(order.createdAt()), 38, 421, 8, false, new Color(125, 106, 89));
