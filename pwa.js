@@ -44,6 +44,17 @@
   window.addEventListener("online", updateConnection);
   window.addEventListener("offline", updateConnection);
 
-  if ("serviceWorker" in navigator)
+  if ("serviceWorker" in navigator) {
+    let controllerReady = !!navigator.serviceWorker.controller;
+    const pageBuild = document.querySelector('script[src*="/pwa.js"]')?.src || "pwa.js";
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!controllerReady) { controllerReady = true; return; }
+      try {
+        if (sessionStorage.getItem("kapengBarakoPwaReloaded") === pageBuild) return;
+        sessionStorage.setItem("kapengBarakoPwaReloaded", pageBuild);
+      } catch { /* Reloading still applies the new page if session storage is unavailable. */ }
+      window.location.reload();
+    });
     navigator.serviceWorker.register("/sw.js").then(registration => registration.update()).catch(() => {});
+  }
 })();
