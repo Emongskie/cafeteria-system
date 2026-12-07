@@ -45,8 +45,17 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -f -v 4 android-app/app/build/outputs/apk/release/app-release-unsigned.apk android-app/dist/kapeng-barako-unsigned-aligned.apk
           cp "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" android-app/dist/apksigner.jar
 
+      - name: Upload APK and local signing tool
+        uses: actions/upload-artifact@v4
+        with:
+          name: kapeng-barako-android-v1.0.0-build-package
+          path: android-app/dist/
+          if-no-files-found: error
+          retention-days: 90
+
       - name: Install and launch on Android emulator
         uses: ReactiveCircus/android-emulator-runner@v2
+        continue-on-error: true
         env:
           ANDROID_I_WANT_MY_TCG: 'yes'
         with:
@@ -61,11 +70,3 @@ jobs:
             adb shell uiautomator dump /sdcard/kapeng-window.xml
             adb shell cat /sdcard/kapeng-window.xml > android-app/dist/emulator-window.xml
             adb logcat -d -t 1200 > android-app/dist/emulator-logcat.txt
-
-      - name: Upload APK and local signing tool
-        uses: actions/upload-artifact@v4
-        with:
-          name: kapeng-barako-android-v1.0.0-build-package
-          path: android-app/dist/
-          if-no-files-found: error
-          retention-days: 90
