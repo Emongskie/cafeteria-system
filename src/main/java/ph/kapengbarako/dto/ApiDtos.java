@@ -61,7 +61,8 @@ public final class ApiDtos {
                                 @NotBlank @Size(max=80) String businessDays, @NotBlank @Size(max=80) String businessHours,
                                 boolean lowStockNotifications, boolean outOfStockNotifications,
                                 boolean newOrderNotifications, boolean paymentNotifications) {}
-    public record SalesReportDto(BigDecimal totalSales, long completedOrders, Map<String, BigDecimal> paymentBreakdown) {}
+    public record SalesReportDto(BigDecimal totalSales, long completedOrders, Map<String, BigDecimal> paymentBreakdown,
+                                 Long bestSellerProductId, String bestSellerName, long bestSellerQuantity) {}
     public record ActivityDto(String message, Instant occurredAt) {}
     public record SalesPointDto(String label, BigDecimal total) {}
     public record DashboardDto(BigDecimal salesToday, long ordersToday, long totalProducts,

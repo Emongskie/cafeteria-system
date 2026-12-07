@@ -18,6 +18,7 @@ import ph.kapengbarako.repository.ActivityLogRepository;
 import ph.kapengbarako.repository.OrderRepository;
 import ph.kapengbarako.repository.ProductRepository;
 import ph.kapengbarako.repository.PaymentRepository;
+import ph.kapengbarako.repository.OrderItemRepository;
 
 @Service
 public class DashboardService {
@@ -26,9 +27,10 @@ public class DashboardService {
     private final ActivityLogRepository activities;
     private final OrderService orderService;
     private final PaymentRepository payments;
+    private final OrderItemRepository orderItems;
     private final Clock clock;
-    public DashboardService(OrderRepository orders, ProductRepository products, ActivityLogRepository activities, OrderService orderService, PaymentRepository payments, Clock clock) {
-        this.orders = orders; this.products = products; this.activities = activities; this.orderService = orderService; this.payments = payments; this.clock = clock;
+    public DashboardService(OrderRepository orders, ProductRepository products, ActivityLogRepository activities, OrderService orderService, PaymentRepository payments, OrderItemRepository orderItems, Clock clock) {
+        this.orders = orders; this.products = products; this.activities = activities; this.orderService = orderService; this.payments = payments; this.orderItems = orderItems; this.clock = clock;
     }
 
     @Transactional(readOnly = true)
@@ -71,7 +73,9 @@ public class DashboardService {
         var completed = range.stream().filter(this::validSale).toList();
         completed.forEach(o -> methods.merge(o.getPaymentMethod(), o.getTotal(), BigDecimal::add));
         BigDecimal total = completed.stream().map(ShopOrder::getTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
-        return new SalesReportDto(total, completed.size(), methods);
+        var best = orderItems.findBestSeller(start, end).orElse(null);
+        return new SalesReportDto(total, completed.size(), methods, best == null ? null : best.getProductId(),
+            best == null ? null : best.getProductName(), best == null ? 0 : best.getQuantity());
     }
 
     private boolean validSale(ShopOrder order) {

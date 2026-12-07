@@ -100,6 +100,7 @@ public class ApiController {
     @PostMapping("/public/orders/{orderNumber}/cancel") public ResponseEntity<Void> customerCancelOrder(@PathVariable String orderNumber) { orders.cancel(orderNumber); return ResponseEntity.noContent().build(); }
     @PutMapping("/orders/{orderNumber}/status") public OrderDto updateOrderStatus(@PathVariable String orderNumber, @Valid @RequestBody OrderStatusInput input) { return orders.updateStatus(orderNumber, input.status(), input.reason()); }
     @PostMapping("/orders/{orderNumber}/payment/confirm") public OrderDto confirmCashPayment(@PathVariable String orderNumber) { return orders.confirmCashPayment(orderNumber); }
+    @PostMapping("/orders/{orderNumber}/payment/verify") public OrderDto verifyOnlinePayment(@PathVariable String orderNumber) { return orders.verifyOnlinePayment(orderNumber); }
     @DeleteMapping("/orders/{orderNumber}") public ResponseEntity<Void> deleteOrder(@PathVariable String orderNumber) { orders.deleteOrder(orderNumber); return ResponseEntity.noContent().build(); }
     @GetMapping("/payments") public List<PaymentDto> paymentList() { return orders.paymentList(); }
     @GetMapping("/supplies") public List<ph.kapengbarako.dto.ApiDtos.SupplyDto> supplyList() { return supplies.list(); }
@@ -107,13 +108,14 @@ public class ApiController {
     @PutMapping("/supplies/{id}") public ph.kapengbarako.dto.ApiDtos.SupplyDto editSupply(@PathVariable long id, @Valid @RequestBody SupplyInput input) { return supplies.update(id, input); }
     @DeleteMapping("/supplies/{id}") public ResponseEntity<Void> deleteSupply(@PathVariable long id) { supplies.delete(id); return ResponseEntity.noContent().build(); }
     @GetMapping("/public/orders/{orderNumber}/receipt")
-    public ResponseEntity<byte[]> publicReceipt(@PathVariable String orderNumber, @RequestParam(defaultValue="true") boolean download) { return receiptResponse(orderNumber, download); }
+    public ResponseEntity<byte[]> publicReceipt(@PathVariable String orderNumber, @RequestParam(defaultValue="true") boolean download) {
+        return receiptResponse(receipts.createPublicPdf(orderNumber), orderNumber, download);
+    }
     @GetMapping("/orders/{orderNumber}/receipt")
     public ResponseEntity<byte[]> receipt(@PathVariable String orderNumber, @RequestParam(defaultValue="true") boolean download) {
-        return receiptResponse(orderNumber, download);
+        return receiptResponse(receipts.createPdf(orderNumber), orderNumber, download);
     }
-    private ResponseEntity<byte[]> receiptResponse(String orderNumber, boolean download) {
-        byte[] pdf = receipts.createPdf(orderNumber);
+    private ResponseEntity<byte[]> receiptResponse(byte[] pdf, String orderNumber, boolean download) {
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
             .header(HttpHeaders.CONTENT_DISPOSITION, (download ? ContentDisposition.attachment() : ContentDisposition.inline()).filename("Kapeng-Barako-" + orderNumber + ".pdf").build().toString())
             .body(pdf);

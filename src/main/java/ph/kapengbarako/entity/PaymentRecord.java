@@ -45,6 +45,7 @@ public class PaymentRecord {
     }
     public void markSimulated(Instant now) { simulated = true; updatedAt = now; }
     public void markPaid(String paymentId, Instant now) { status = "PAID"; providerPaymentId = paymentId; updatedAt = now; }
+    public void markOwnerVerified(Instant now) { status = "PAID"; providerPaymentId = null; updatedAt = now; }
     public void markFailed(String paymentId, Instant now) { if (!"PAID".equals(status)) { status = "FAILED"; providerPaymentId = paymentId; updatedAt = now; } }
     public void markRefunded(Instant now) { status = "REFUNDED"; updatedAt = now; }
     public void markCashPaid(Instant now) { status = "PAID"; updatedAt = now; }

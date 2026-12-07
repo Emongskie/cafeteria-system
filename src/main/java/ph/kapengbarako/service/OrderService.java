@@ -36,15 +36,14 @@ public class OrderService {
     private final ProductRepository products;
     private final PaymentRepository payments;
     private final ActivityLogRepository activity;
-    private final SimulatedPaymentService simulatedPayments;
     private final Clock clock;
     private final CustomerRepository customers;
 
     public OrderService(OrderRepository orders, ProductRepository products, PaymentRepository payments,
-                        ActivityLogRepository activity, SimulatedPaymentService simulatedPayments, Clock clock,
+                        ActivityLogRepository activity, Clock clock,
                         CustomerRepository customers) {
         this.orders = orders; this.products = products; this.payments = payments; this.activity = activity;
-        this.simulatedPayments = simulatedPayments; this.clock = clock; this.customers = customers;
+        this.clock = clock; this.customers = customers;
     }
 
     @Transactional
@@ -79,7 +78,7 @@ public class OrderService {
         Instant now = Instant.now(clock);
         String orderNumber = "KB-" + Long.toString(now.toEpochMilli(), 36).toUpperCase(Locale.ROOT) + "-" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase(Locale.ROOT);
         String initialPaymentStatus = "CASH".equals(method) ? "PENDING_PAYMENT" : "PENDING";
-        ShopOrder order = new ShopOrder(orderNumber, cleanName(request.customerName()), "PENDING_PAYMENT",
+        ShopOrder order = new ShopOrder(orderNumber, cleanName(request.customerName()), "PENDING_CONFIRMATION",
             method, initialPaymentStatus, total, null, BigDecimal.ZERO.setScale(2), now);
         order.setCustomerDetails(request.contactNumber().trim(), cleanName(request.instructions()));
         saveCustomerIfNew(order.getCustomerName(), order.getContactNumber());
@@ -87,22 +86,7 @@ public class OrderService {
         orders.saveAndFlush(order);
         PaymentRecord payment = new PaymentRecord(order, method, "CASH".equals(method) ? "PENDING_PAYMENT" : "PENDING", total, now);
         payments.save(payment);
-        if ("CASH".equals(method)) {
-            activity.save(new ActivityLog("Cash order awaiting owner confirmation: " + orderNumber, now));
-        } else {
-            payment.markSimulated(now);
-            String reference = "SIM-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase(Locale.ROOT);
-            if (simulatedPayments.succeeds()) {
-                payment.markPaid(reference, now);
-                order.markPaid();
-                reduceStock(order);
-                activity.save(new ActivityLog("Simulated payment paid for order: " + orderNumber, now));
-            } else {
-                payment.markFailed(reference, now);
-                order.markPaymentFailed();
-                activity.save(new ActivityLog("Simulated payment failed for order: " + orderNumber, now));
-            }
-        }
+        activity.save(new ActivityLog("Order awaiting owner confirmation: " + orderNumber, now));
         return dto(order, payment);
     }
 
@@ -120,7 +104,7 @@ public class OrderService {
     @Transactional
     public void cancel(String orderNumber) {
         ShopOrder order = orders.findByOrderNumber(orderNumber).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
-        if (!"PENDING_PAYMENT".equals(order.getStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT, "Only unpaid orders can be cancelled; completed transactions are retained for receipts and reports");
+        if (!("PENDING_CONFIRMATION".equals(order.getStatus()) || "PENDING_PAYMENT".equals(order.getStatus()))) throw new ResponseStatusException(HttpStatus.CONFLICT, "Only unconfirmed orders can be cancelled; completed transactions are retained for receipts and reports");
         order.cancelPending();
         activity.save(new ActivityLog("Cancelled unpaid order: " + orderNumber, Instant.now(clock)));
     }
@@ -133,12 +117,14 @@ public class OrderService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a valid order status");
         if ("COMPLETED".equals(order.getStatus()) || "CANCELLED".equals(order.getStatus()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This order is already closed");
-        if (!"CANCELLED".equals(next) && !"PAID".equals(order.getPaymentStatus()))
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a verified paid order can be accepted or prepared");
+        if (!"CANCELLED".equals(next) && !"PAID".equals(order.getPaymentStatus()) && !"CASH".equals(order.getPaymentMethod()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Verify the online payment before accepting this order");
+        if ("COMPLETED".equals(next) && !"PAID".equals(order.getPaymentStatus()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Record payment before completing this order");
         if ("CANCELLED".equals(next) && (reason == null || reason.isBlank()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Add a reason before cancelling this order");
         boolean allowed = switch (next) {
-            case "CONFIRMED" -> "PENDING".equals(order.getStatus()) || "PENDING_PAYMENT".equals(order.getStatus());
+            case "CONFIRMED" -> "PENDING_CONFIRMATION".equals(order.getStatus()) || "PENDING".equals(order.getStatus()) || "PENDING_PAYMENT".equals(order.getStatus());
             case "PREPARING" -> "CONFIRMED".equals(order.getStatus());
             case "READY" -> "PREPARING".equals(order.getStatus());
             case "COMPLETED" -> List.of("PENDING", "CONFIRMED", "PREPARING", "READY").contains(order.getStatus());
@@ -146,7 +132,10 @@ public class OrderService {
             default -> false;
         };
         if (!allowed) throw new ResponseStatusException(HttpStatus.CONFLICT, "Move the order through the next step in its workflow");
+        boolean approvingNewOrder = "CONFIRMED".equals(next) && "PENDING_CONFIRMATION".equals(order.getStatus());
+        if (approvingNewOrder) validateStockForConfirmation(order);
         order.updateStatus(next, "CANCELLED".equals(next) ? reason.trim() : null);
+        if (approvingNewOrder) reduceStock(order);
         activity.save(new ActivityLog(("CANCELLED".equals(next) ? "Cancelled order: " : "Order " + next.toLowerCase(Locale.ROOT) + ": ") + orderNumber, Instant.now(clock)));
         return dto(order, payments.findByOrder_OrderNumber(orderNumber).orElse(null));
     }
@@ -155,15 +144,29 @@ public class OrderService {
     public OrderDto confirmCashPayment(String orderNumber) {
         ShopOrder order = orders.findByOrderNumber(orderNumber).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
         if (!"CASH".equals(order.getPaymentMethod())) throw new ResponseStatusException(HttpStatus.CONFLICT, "Only cash orders can be confirmed here");
-        if (!"PENDING_PAYMENT".equals(order.getPaymentStatus()) || !"PENDING_PAYMENT".equals(order.getStatus()))
+        if (!"PENDING_PAYMENT".equals(order.getPaymentStatus()) || "CANCELLED".equals(order.getStatus()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This cash payment is no longer awaiting confirmation");
         PaymentRecord payment = payments.findByOrder_OrderNumber(orderNumber).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment record not found"));
         if (!"PENDING_PAYMENT".equals(payment.getStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT, "This cash payment is no longer pending");
         Instant now = Instant.now(clock);
         payment.markCashPaid(now);
         order.markPaid();
-        reduceStock(order);
         activity.save(new ActivityLog("Cash payment confirmed by owner: " + orderNumber, now));
+        return dto(order, payment);
+    }
+
+    @Transactional
+    public OrderDto verifyOnlinePayment(String orderNumber) {
+        ShopOrder order = orders.findByOrderNumber(orderNumber).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        if ("CASH".equals(order.getPaymentMethod())) throw new ResponseStatusException(HttpStatus.CONFLICT, "Cash payments must be confirmed after cash is received");
+        if ("CANCELLED".equals(order.getStatus()) || "COMPLETED".equals(order.getStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT, "This order is already closed");
+        validateStockForConfirmation(order);
+        PaymentRecord payment = payments.findByOrder_OrderNumber(orderNumber).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment record not found"));
+        if (!"PENDING".equals(payment.getStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT, "This payment is no longer awaiting verification");
+        Instant now = Instant.now(clock);
+        payment.markOwnerVerified(now);
+        order.markPaid();
+        activity.save(new ActivityLog("Owner verified payment for order: " + orderNumber, now));
         return dto(order, payment);
     }
 
@@ -181,7 +184,6 @@ public class OrderService {
         if (!"PAID".equals(payment.getStatus())) {
             payment.markPaid(providerPaymentId, Instant.now(clock));
             order.markPaid();
-            reduceStock(order);
             activity.save(new ActivityLog("Online payment confirmed: " + orderNumber, Instant.now(clock)));
         }
     }
@@ -297,6 +299,16 @@ public class OrderService {
     @Transactional(readOnly = true)
     public List<PaymentDto> paymentList() {
         return payments.findTop50ByOrderByCreatedAtDesc().stream().map(p -> new PaymentDto(p.getId(), p.getOrder().getOrderNumber(), p.getMethod(), p.getStatus(), p.getAmount(), p.getProviderSessionId(), p.getProviderPaymentId(), p.getCreatedAt(), p.getUpdatedAt(), p.isSimulated())).toList();
+    }
+
+    private void validateStockForConfirmation(ShopOrder order) {
+        Map<Long, Integer> quantities = new LinkedHashMap<>();
+        for (OrderItem item : order.getItems()) if (item.getProductId() != null) quantities.merge(item.getProductId(), item.getQuantity(), Integer::sum);
+        for (var entry : quantities.entrySet()) {
+            Product product = products.findById(entry.getKey()).orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "A product in this order is no longer available"));
+            if (!product.isAvailable() || (product.getStockQuantity() != null && product.getStockQuantity() < entry.getValue()))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Not enough stock to confirm " + product.getName());
+        }
     }
 
     private void reduceStock(ShopOrder order) {

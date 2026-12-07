@@ -108,5 +108,38 @@ class ReceiptServiceTest {
             assertTrue(text.contains("KB-TEST-CASH"));
         }
     }
+
+    @Test void publicReceiptIsBlockedUntilOwnerApprovesOrderAndVerifiesOnlinePayment() {
+        Instant created=Instant.parse("2026-12-07T04:00:00Z");
+        var order=new ShopOrder("KB-WAITING", "Test Customer", "PENDING_CONFIRMATION", "GCASH", "PENDING",
+            new BigDecimal("75.00"), null, BigDecimal.ZERO, created);
+        order.addItem(new OrderItem(1L,"Barako Latte","Medium",new BigDecimal("75.00"),1,new BigDecimal("75.00")));
+        var payment=new PaymentRecord(order,"GCASH","PENDING",new BigDecimal("75.00"),created);
+        when(orders.findByOrderNumber("KB-WAITING")).thenReturn(Optional.of(order));
+        when(payments.findByOrder_OrderNumber("KB-WAITING")).thenReturn(Optional.of(payment));
+        when(profiles.findById(1L)).thenReturn(Optional.empty());
+        var service=new ReceiptService(orders,payments,profiles,Clock.systemUTC());
+
+        assertEquals(409,org.junit.jupiter.api.Assertions.assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            ()->service.createPublicPdf("KB-WAITING")).getStatusCode().value());
+
+        payment.markOwnerVerified(created);order.markPaid();order.updateStatus("CONFIRMED",null);
+        byte[] pdf=service.createPublicPdf("KB-WAITING");
+        assertTrue(new String(pdf,0,5,java.nio.charset.StandardCharsets.US_ASCII).startsWith("%PDF-"));
+    }
+
+    @Test void cashReceiptCanBeShownAfterOrderApprovalWhileCashPaymentRemainsPending() {
+        Instant created=Instant.parse("2026-12-07T04:00:00Z");
+        var order=new ShopOrder("KB-CASH-APPROVED", "Test Customer", "CONFIRMED", "CASH", "PENDING_PAYMENT",
+            new BigDecimal("75.00"), null, BigDecimal.ZERO, created);
+        order.addItem(new OrderItem(1L,"Barako Latte","Medium",new BigDecimal("75.00"),1,new BigDecimal("75.00")));
+        var payment=new PaymentRecord(order,"CASH","PENDING_PAYMENT",new BigDecimal("75.00"),created);
+        when(orders.findByOrderNumber("KB-CASH-APPROVED")).thenReturn(Optional.of(order));
+        when(payments.findByOrder_OrderNumber("KB-CASH-APPROVED")).thenReturn(Optional.of(payment));
+        when(profiles.findById(1L)).thenReturn(Optional.empty());
+
+        byte[] pdf=new ReceiptService(orders,payments,profiles,Clock.systemUTC()).createPublicPdf("KB-CASH-APPROVED");
+        assertTrue(new String(pdf,0,5,java.nio.charset.StandardCharsets.US_ASCII).startsWith("%PDF-"));
+    }
 }
 

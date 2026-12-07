@@ -1,5 +1,5 @@
 const $ = selector => document.querySelector(selector);
-const state = { products: [], orders: [], dashboard: null, profile: null, settings: null, payments: [], supplies: [], customers: [], customerPage: 1, customerPageSize: 20, customerQuery: "", customerSort: "newest", orderFilter: "ALL", knownOrders: new Set(), knownPayments: new Map(), knownInventoryAlerts: new Map(), initialOrdersLoaded: false };
+const state = { products: [], orders: [], dashboard: null, profile: null, settings: null, payments: [], supplies: [], customers: [], bestSeller: null, customerPage: 1, customerPageSize: 20, customerQuery: "", customerSort: "newest", orderFilter: "ALL", knownOrders: new Set(), knownPayments: new Map(), knownInventoryAlerts: new Map(), initialOrdersLoaded: false };
 const money = value => new Intl.NumberFormat("en-PH", { style:"currency", currency:"PHP" }).format(Number(value || 0));
 const dateTime = value => value ? new Intl.DateTimeFormat("en-PH", { dateStyle:"medium", timeStyle:"short", timeZone:"Asia/Manila" }).format(new Date(value)) + " PHT" : "—";
 const todayPht = () => new Intl.DateTimeFormat("en-CA", { timeZone:"Asia/Manila", year:"numeric", month:"2-digit", day:"2-digit" }).format(new Date());
@@ -56,7 +56,7 @@ async function prepareProductImage(file){
 }
 function toast(message) { const el=$("#toast"); el.textContent=message; el.classList.add("show"); clearTimeout(toast.timer); toast.timer=setTimeout(()=>el.classList.remove("show"),3500); }
 function methodName(method) { return ({GCASH:"GCash",MAYA:"Maya",CARD:"Debit / credit card",CASH:"Cash"})[String(method||"").toUpperCase()] || method || "—"; }
-function statusName(value) { return String(value||"Pending").replaceAll("_"," ") === "PENDING PAYMENT" ? "Pending Payment" : String(value||"Pending").replaceAll("_"," "); }
+function statusName(value) { const status=String(value||"Pending").toUpperCase();return ({PENDING_PAYMENT:"Pending Payment",PENDING_CONFIRMATION:"Pending Confirmation",PENDING:"Pending"})[status]||status.replaceAll("_"," "); }
 function badge(value) { const slug=String(value||"pending").toLowerCase().replaceAll("_","-"); return '<span class="status-badge status-'+escapeHtml(slug)+'">'+escapeHtml(statusName(value))+'</span>'; }
 let viewTransitionAnimation=null;
 function setView(view) {
@@ -93,26 +93,28 @@ function inventoryStatus(item){return item.quantity===0?"No Stock":item.quantity
 function sortedInventoryAlerts(){return inventoryItems().filter(item=>item.quantity<=item.reorder).sort((a,b)=>(a.quantity===0?0:1)-(b.quantity===0?0:1)||a.quantity-b.quantity||a.name.localeCompare(b.name));}
 function renderOverview() {
   const paidCompleted=state.orders.filter(o=>o.paymentStatus==="PAID"&&o.status==="COMPLETED");
-  const pending=state.orders.filter(o=>["PENDING_PAYMENT","PENDING"].includes(o.status));
+  const pending=state.orders.filter(o=>["PENDING_CONFIRMATION","PENDING_PAYMENT","PENDING"].includes(o.status));
   const active=state.orders.filter(o=>!["COMPLETED","CANCELLED"].includes(o.status));
   const completed=state.orders.filter(o=>o.status==="COMPLETED");
   const low=sortedInventoryAlerts();
-  const lowProducts=low.filter(item=>item.kind==="product");
+  const lowProducts=state.products.filter(product=>product.stockQuantity!=null&&Number(product.stockQuantity)>0&&Number(product.stockQuantity)<=Number(product.reorderLevel??5));
+  const noStockProducts=state.products.filter(product=>product.stockQuantity!=null&&Number(product.stockQuantity)===0);
   const sales=paidCompleted.filter(o=>new Date(o.createdAt).toLocaleDateString("en-CA",{timeZone:"Asia/Manila"})===todayPht()).reduce((s,o)=>s+Number(o.total),0);
   animateStat($("#sales-total"),Math.round(sales*100),value=>money(value/100)); animateStat($("#pending-orders"),active.length);
-  animateStat($("#low-stock-items"),lowProducts.length); animateStat($("#completed-orders"),completed.length);
+  animateStat($("#low-stock-items"),lowProducts.length);animateStat($("#no-stock-items"),noStockProducts.length);animateStat($("#completed-orders"),completed.length);
   $("#incoming-count").textContent=pending.length;
   const queueOrders=state.orders.filter(o=>!["COMPLETED","CANCELLED"].includes(o.status)).slice(0,6);
   $("#queue-list").innerHTML=queueOrders.length?queueOrders.map(o=>{
     const confirmed=["CONFIRMED","PREPARING","READY"].includes(o.status);
-    const confirmLabel=confirmed?"Confirmed":"Confirm Order";
-    const confirmButton=o.status==="PENDING"&&o.paymentStatus==="PAID"
-      ?'<button class="table-action queue-confirm" data-confirm-order="'+escapeHtml(o.orderNumber)+'">Confirm Order</button>'
-      :confirmed?'<button class="table-action queue-confirm" disabled aria-disabled="true">'+confirmLabel+'</button>':'';
-    const cashButton=o.status==="PENDING_PAYMENT"&&o.paymentMethod==="CASH"&&o.paymentStatus==="PENDING_PAYMENT"
+    const verifyButton=o.status==="PENDING_CONFIRMATION"&&o.paymentMethod!=="CASH"&&o.paymentStatus==="PENDING"
+      ?'<button class="table-action queue-cash" data-verify-payment="'+escapeHtml(o.orderNumber)+'">Verify payment received</button>':'';
+    const canConfirm=(o.status==="PENDING_CONFIRMATION"&&(o.paymentMethod==="CASH"||o.paymentStatus==="PAID"))||(o.status==="PENDING"&&o.paymentStatus==="PAID");
+    const confirmButton=canConfirm?'<button class="table-action queue-confirm" data-confirm-order="'+escapeHtml(o.orderNumber)+'">Confirm Order</button>'
+      :confirmed?'<button class="table-action queue-confirm" disabled aria-disabled="true">Confirmed</button>':'';
+    const cashButton=o.paymentMethod==="CASH"&&o.paymentStatus==="PENDING_PAYMENT"&&!['CANCELLED','COMPLETED'].includes(o.status)
       ?'<button class="table-action queue-cash" data-confirm-cash="'+escapeHtml(o.orderNumber)+'">Mark cash received · Paid</button>':'';
     const cancelButton='<button class="table-action danger queue-cancel" data-cancel-order="'+escapeHtml(o.orderNumber)+'">Cancel Order</button>';
-    return '<div class="queue-entry"><span class="queue-mark">☕</span><span><b>'+escapeHtml(o.customerName||"Customer")+'</b><small>'+escapeHtml(o.orderNumber)+' · '+dateTime(o.createdAt)+'</small></span>'+badge(o.paymentStatus)+'<strong>'+money(o.total)+'</strong><div class="queue-actions"><button class="table-action" data-order-detail="'+escapeHtml(o.orderNumber)+'">Open Details</button>'+confirmButton+cashButton+cancelButton+'</div></div>';
+    return '<div class="queue-entry"><span class="queue-mark">☕</span><span><b>'+escapeHtml(o.customerName||"Customer")+'</b><small>'+escapeHtml(o.orderNumber)+' · '+dateTime(o.createdAt)+'</small></span>'+badge(o.paymentStatus)+'<strong>'+money(o.total)+'</strong><div class="queue-actions"><button class="table-action" data-order-detail="'+escapeHtml(o.orderNumber)+'">Open Details</button>'+verifyButton+confirmButton+cashButton+cancelButton+'</div></div>';
   }).join(""):'<div class="empty-inline">New customer orders will appear here.</div>';
   $("#stock-list").innerHTML=low.length?low.slice(0,8).map(item=>'<div class="stock-entry"><span><b>'+escapeHtml(item.name)+'</b><small>'+escapeHtml(item.kind==='supply'?'Supply':'Product')+'</small></span><b class="stock-alert-badge '+(item.quantity===0?'danger':'warning')+'">'+item.quantity+' left · '+inventoryStatus(item)+'</b></div>').join(""):'<div class="empty-inline">No low-stock or out-of-stock alerts.</div>';
   $("#payment-list").innerHTML=state.payments.length?state.payments.slice(0,6).map(p=>'<div class="payment-row"><span><b>'+escapeHtml(p.orderNumber)+'</b><small>'+methodName(p.method)+' · '+(p.simulated?"Simulated result · no charge or transfer":p.method==="CASH"?"Owner confirmation":escapeHtml(p.providerPaymentId||p.providerSessionId||"Reference pending"))+'</small></span>'+badge(p.status)+'<strong>'+money(p.amount)+'</strong></div>').join(""):'<div class="empty-inline">Payment records will appear here.</div>';
@@ -136,7 +138,7 @@ function orderRow(o) {
 function renderOrders() {
   const matching=state.orders.filter(o=>{
     if(state.orderFilter==="ALL")return true;
-    if(state.orderFilter==="PENDING")return ["PENDING","PENDING_PAYMENT"].includes(o.status);
+    if(state.orderFilter==="PENDING")return ["PENDING_CONFIRMATION","PENDING","PENDING_PAYMENT"].includes(o.status);
     if(state.orderFilter==="CONFIRMED")return ["CONFIRMED","PREPARING","READY"].includes(o.status);
     return o.status===state.orderFilter;
   });
@@ -231,6 +233,7 @@ async function updateOrderStatus(orderNumber,status,reason) {
 async function runReport() {
   const from=$("#report-from").value,to=$("#report-to").value;
   const report=await api("/sales-report?from="+encodeURIComponent(from)+"&to="+encodeURIComponent(to));
+  state.bestSeller={productId:report.bestSellerProductId,name:report.bestSellerName,quantity:Number(report.bestSellerQuantity||0)};
   animateStat($("#report-total"),Math.round(Number(report.totalSales||0)*100),value=>money(value/100));animateStat($("#report-count"),report.completedOrders);
   const methods=Object.entries(report.paymentBreakdown||{});
   $("#report-methods").innerHTML=methods.length?methods.map(([method,amount])=>'<div class="method-row"><span>'+methodName(method)+'</span><b>'+money(amount)+'</b></div>').join(""):'<div class="analytics-empty compact">No verified payments in this date range.</div>';
@@ -276,9 +279,7 @@ function renderAnalytics(from=$("#report-from")?.value||todayPht(),to=$("#report
   const inRange=state.orders.filter(order=>{const day=reportDateKey(order.createdAt);return day&&day>=from&&day<=to;});
   const customerKeys=new Set(inRange.map(order=>{const phone=String(order.contactNumber||"").replace(/\D/g,"");const name=String(order.customerName||"").trim().toLowerCase();return phone?"phone:"+phone:name?"name:"+name:"";}).filter(Boolean));
   animateStat($("#analytics-customers"),customerKeys.size);
-  const completedSales=inRange.filter(order=>order.status==="COMPLETED"&&order.paymentStatus==="PAID"&&!order.simulated),top=new Map();
-  completedSales.forEach(order=>(order.items||[]).forEach(item=>{const name=String(item.name||"").trim(),quantity=Number(item.quantity)||0;if(name&&quantity>0)top.set(name,(top.get(name)||0)+quantity);}));
-  const best=[...top.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))[0],bestSeller=$("#analytics-bestseller");bestSeller.textContent=best?best[0]:"No sales yet";bestSeller.title=best?best[0]+" · "+best[1]+" sold":"No sales yet";bestSeller.setAttribute("aria-label",best?best[0]+", "+best[1]+" sold":"No sales yet");
+  const best=state.bestSeller,liveName=best?.productId==null?null:state.products.find(product=>Number(product.id)===Number(best.productId))?.name,name=liveName||best?.name,bestSeller=$("#analytics-bestseller");bestSeller.textContent=name||"No sales yet";bestSeller.title=name?name+" · "+best.quantity+" sold":"No sales yet";bestSeller.setAttribute("aria-label",name?name+", "+best.quantity+" sold":"No sales yet");
   const stock=inventoryItems(),tracked=stock.filter(item=>item.kind==="product"),supplies=stock.filter(item=>item.kind==="supply"),noStock=stock.filter(item=>item.quantity===0).length,lowStock=stock.filter(item=>item.quantity>0&&item.quantity<=item.reorder).length,inStock=stock.length-noStock-lowStock;
   const totalStock=Math.max(stock.length,1),availablePct=Math.round(inStock/totalStock*100),lowPct=Math.round(lowStock/totalStock*100),emptyPct=Math.max(0,100-availablePct-lowPct);
   $("#analytics-inventory").innerHTML=stock.length?'<div class="inventory-health"><div><span class="health-dot available"></span><span>In stock</span><b>'+inStock+'</b></div><div><span class="health-dot warning"></span><span>Low stock</span><b>'+lowStock+'</b></div><div><span class="health-dot danger"></span><span>No stock</span><b>'+noStock+'</b></div><div class="health-meter" role="img" aria-label="Inventory status: '+availablePct+' percent in stock, '+lowPct+' percent low, '+emptyPct+' percent out"><span class="available" style="--fill:'+availablePct+'%"></span><span class="warning" style="--fill:'+lowPct+'%"></span><span class="danger" style="--fill:'+emptyPct+'%"></span></div><small>'+tracked.length+' tracked products · '+supplies.length+' supplies</small></div>':'<div class="analytics-empty compact">No inventory records are available.</div>';
@@ -304,6 +305,8 @@ $("#confirm-cancel").addEventListener("click",()=>$("#confirm-dialog").close("ca
 $("#confirm-close").addEventListener("click",()=>$("#confirm-dialog").close("cancel"));
 $("#confirm-dialog").addEventListener("close",()=>{const resolve=confirmationResolver;confirmationResolver=null;confirmationWork=null;const button=$("#confirm-accept");button.disabled=false;if(resolve)resolve($("#confirm-dialog").returnValue==="confirm");});
 document.addEventListener("click",async event=>{
+  const verifyPayment=event.target.closest("[data-verify-payment]");
+  if(verifyPayment){const button=verifyPayment;button.disabled=true;try{await api("/orders/"+encodeURIComponent(button.dataset.verifyPayment)+"/payment/verify",{method:"POST"});await loadEverything();toast("Payment marked Paid after owner verification.");}catch(error){button.disabled=false;toast(error.message);}return;}
   const confirmOrder=event.target.closest("[data-confirm-order]");
   if(confirmOrder){
     const button=confirmOrder;button.disabled=true;

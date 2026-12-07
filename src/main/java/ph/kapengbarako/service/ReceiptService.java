@@ -20,6 +20,7 @@ import org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory;
 import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import ph.kapengbarako.dto.ApiDtos.OwnerDto;
 import ph.kapengbarako.dto.ApiDtos.OrderDto;
@@ -50,10 +51,23 @@ public class ReceiptService {
         this.clock = clock;
     }
 
-    public byte[] createPdf(String orderNumber) {
+    @Transactional(readOnly = true)
+    public byte[] createPdf(String orderNumber) { return createPdf(orderNumber, false); }
+
+    @Transactional(readOnly = true)
+    public byte[] createPublicPdf(String orderNumber) { return createPdf(orderNumber, true); }
+
+    private byte[] createPdf(String orderNumber, boolean customerVisible) {
         ShopOrder order = orders.findByOrderNumber(orderNumber).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
         var payment = payments.findByOrder_OrderNumber(orderNumber)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The saved payment record is not available for this order"));
+        if (customerVisible) {
+            boolean approved = java.util.List.of("CONFIRMED", "PREPARING", "READY", "COMPLETED").contains(order.getStatus());
+            boolean verifiedPayment = "CASH".equals(order.getPaymentMethod())
+                || ("PAID".equals(order.getPaymentStatus()) && "PAID".equals(payment.getStatus()));
+            if (!approved || !verifiedPayment)
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "The owner has not approved this order and its payment yet");
+        }
         OwnerDto profile = profiles.findById(1L).map(p -> new OwnerDto(p.getName(), p.getTagline(), p.getPhotoUrl(), p.getLocation()))
             .orElse(new OwnerDto("Owner", "Para sa puso mong ginago.", "/kapeng-barako-logo.png", "Antipolo City, Rizal, Philippines"));
         OrderDto dto = OrderService.dto(order, payment);
@@ -79,10 +93,10 @@ public class ReceiptService {
                             stream.addRect(34, y - 6, 350, 17);
                             stream.fill();
                         }
-                        text(stream, shorten(item.name() + " (" + item.size() + ")", 30), 42, y, 8, false, INK);
-                        text(stream, Integer.toString(item.quantity()), 239, y, 8, false, INK);
-                        text(stream, "PHP " + item.unitPrice().toPlainString(), 275, y, 8, false, INK);
-                        text(stream, "PHP " + item.lineTotal().toPlainString(), 344, y, 8, false, INK);
+                        text(stream, shorten(item.name() + " (" + item.size() + ")", 25), 42, y, 8, false, INK);
+                        text(stream, Integer.toString(item.quantity()), 218, y, 8, false, INK);
+                        rightText(stream, "PHP " + item.unitPrice().toPlainString(), 294, y, 8, false, INK);
+                        rightText(stream, "PHP " + item.lineTotal().toPlainString(), 374, y, 8, false, INK);
                         y -= 18;
                     }
 
@@ -92,15 +106,16 @@ public class ReceiptService {
                         stream.addRect(34, y - 8, 350, 25);
                         stream.fill();
                         text(stream, "SUBTOTAL", 263, y, 8, false, ESPRESSO);
-                        text(stream, "PHP " + dto.total().toPlainString(), 344, y, 8, false, ESPRESSO);
+                        rightText(stream, "PHP " + dto.total().toPlainString(), 374, y, 8, false, ESPRESSO);
                         y -= 19;
                         stream.setNonStrokingColor(COFFEE);
                         stream.addRect(34, y - 9, 350, 27);
                         stream.fill();
-                        text(stream, "TOTAL", 263, y, 10, true, Color.WHITE);
-                        text(stream, "PHP " + dto.total().toPlainString(), 344, y, 10, true, Color.WHITE);
+                        text(stream, "TOTAL", 252, y, 10, true, Color.WHITE);
+                        rightText(stream, "PHP " + dto.total().toPlainString(), 374, y, 10, true, Color.WHITE);
                         y -= 23;
-                        text(stream, "Customer: " + shorten(dto.customerName() == null ? "Customer" : dto.customerName(), 38), 42, y, 8, false, INK); y -= 13;
+                        text(stream, "Customer: " + shorten(dto.customerName() == null ? "Customer" : dto.customerName(), 30), 42, y, 8, false, INK);
+                        text(stream, "Contact: " + shorten(dto.contactNumber() == null ? "" : dto.contactNumber(), 24), 224, y, 8, false, INK); y -= 13;
                         text(stream, "Payment: " + dto.paymentMethod() + " - " + paymentStatus(dto.paymentStatus()), 42, y, 8, false, INK); y -= 13;
                         if (dto.simulated()) {
                             text(stream, "Simulated result - no money charged or transferred.", 42, y, 7, false, new Color(111, 89, 70));
@@ -160,9 +175,9 @@ public class ReceiptService {
         stream.addRect(34, 386, 350, 18);
         stream.fill();
         text(stream, "ITEM / SIZE", 42, 392, 7, true, Color.WHITE);
-        text(stream, "QTY", 239, 392, 7, true, Color.WHITE);
-        text(stream, "UNIT", 275, 392, 7, true, Color.WHITE);
-        text(stream, "AMOUNT", 344, 392, 7, true, Color.WHITE);
+        text(stream, "QTY", 218, 392, 7, true, Color.WHITE);
+        text(stream, "UNIT", 252, 392, 7, true, Color.WHITE);
+        rightText(stream, "AMOUNT", 374, 392, 7, true, Color.WHITE);
     }
 
     private static void drawCoffeeCup(PDPageContentStream stream) throws IOException {
@@ -192,8 +207,8 @@ public class ReceiptService {
         stream.setLineWidth(1);
         stream.addRect(34, 15, page.getWidth() - 68, 98);
         stream.fillAndStroke();
-        text(stream, "WE'D LOVE YOUR FEEDBACK!", 119, 102, 8, true, ESPRESSO);
-        text(stream, "Scan this QR code and let us know about your experience.", 87, 91, 6, false, new Color(119, 99, 82));
+        centerText(stream, "WE'D LOVE YOUR FEEDBACK!", page.getWidth() / 2, 102, 8, true, ESPRESSO);
+        centerText(stream, "Scan this QR code and let us know about your experience.", page.getWidth() / 2, 91, 6, false, new Color(119, 99, 82));
         float qrWidth = 70;
         float qrHeight = qrWidth * qr.getHeight() / qr.getWidth();
         stream.drawImage(qr, (page.getWidth() - qrWidth) / 2, 17, qrWidth, qrHeight);
@@ -202,13 +217,32 @@ public class ReceiptService {
     private static String shorten(String value, int max) { return value.length() <= max ? value : value.substring(0, max - 3) + "..."; }
     private static String paymentStatus(String status) { return "PENDING_PAYMENT".equals(status) ? "Pending Payment" : status; }
 
+    private static String safeText(String value) {
+        return value.replace("₱", "PHP ").replace("…", "...").replaceAll("[^\\x20-\\x7E]", "?");
+    }
+
+    private static PDType1Font font(boolean bold) {
+        return new PDType1Font(bold ? Standard14Fonts.FontName.HELVETICA_BOLD : Standard14Fonts.FontName.HELVETICA);
+    }
+
+    private static void rightText(PDPageContentStream stream, String value, float right, float y, int size, boolean bold, Color color) throws IOException {
+        String safe = safeText(value);
+        float x = right - font(bold).getStringWidth(safe) * size / 1000f;
+        text(stream, safe, x, y, size, bold, color);
+    }
+
+    private static void centerText(PDPageContentStream stream, String value, float center, float y, int size, boolean bold, Color color) throws IOException {
+        String safe = safeText(value);
+        float x = center - font(bold).getStringWidth(safe) * size / 2000f;
+        text(stream, safe, x, y, size, bold, color);
+    }
+
     private static void text(PDPageContentStream stream, String value, float x, float y, int size, boolean bold, Color color) throws IOException {
-        String safe = value.replace("₱", "PHP ").replace("…", "...").replaceAll("[^\\x20-\\x7E]", "?");
         stream.beginText();
         stream.setNonStrokingColor(color);
-        stream.setFont(new PDType1Font(bold ? Standard14Fonts.FontName.HELVETICA_BOLD : Standard14Fonts.FontName.HELVETICA), size);
+        stream.setFont(font(bold), size);
         stream.newLineAtOffset(x, y);
-        stream.showText(safe);
+        stream.showText(safeText(value));
         stream.endText();
     }
 }

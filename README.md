@@ -12,10 +12,10 @@ Coffee shop ordering and management system for Java 21, Spring Boot, and Postgre
 - Transaction history. Order items preserve the name and unit price at the time of sale.
 - Philippine time zone (Asia/Manila) for dashboard dates and receipts.
 - Printable and downloadable PDF receipts.
-- Server-side simulated GCash, Maya, and card results that need no gateway credentials. Cash orders remain Pending Payment until the owner confirms receipt.
+- GCash, Maya, card, and cash order methods. New orders wait for the owner to approve them; online payment records remain pending until the owner verifies receipt, and cash remains Pending Payment until received.
 - Owner profile, with the Kapeng Barako brand icon as the initial avatar.
 
-Orders and payment records are retained for audit history. Online results are explicitly simulated and never charge or transfer money. The server chooses the saved result; customer requests cannot set a payment status. Cash orders remain Pending Payment until an authenticated owner confirms receipt.
+Orders and payment records are retained for audit history. The website does not process or simulate a payment. Customers complete any external payment separately; an authenticated owner records payment as Paid only after verifying receipt. Customers receive a final receipt only after the order is approved and the required payment condition is met. Cash orders may be approved with payment still pending; the owner records payment after receiving cash.
 
 ## Requirements
 
@@ -53,7 +53,6 @@ Configuration can be supplied through environment variables:
 | `DB_USERNAME` | `root` | Database user |
 | `DB_PASSWORD` | empty | Database password |
 | `SERVER_PORT` | `8080` | App port |
-| `SIMULATED_PAYMENT_FAILURE_RATE` | `0.0` | Optional server-side failure probability from 0 to 1 for payment-flow checks |
 | `OWNER_USERNAME` | `owner` | Owner sign-in name |
 | `OWNER_PASSWORD` | local-only default | Owner sign-in password; set a unique value for any shared or deployed instance |
 
@@ -82,7 +81,7 @@ The owner area is protected by a session login and CSRF checks. Change the local
 - `GET /api/public/orders/{orderNumber}/receipt` downloads the saved order receipt PDF
 - `GET /api/orders/{orderNumber}/receipt` downloads the owner PDF; add `?download=false` to open it for printing
 - `GET/PUT /api/profile`, `POST /api/profile/photo`
-Payment rows are created with each order. Simulated online statuses are selected on the server; cash status changes only through the authenticated owner confirmation endpoint.
+Payment rows are created with each order. Online payment verification and cash receipt confirmation require an authenticated owner session. Stock is reduced when the owner approves an order, and an order cannot be confirmed if its tracked stock is no longer sufficient.
 
 ## Notes
 

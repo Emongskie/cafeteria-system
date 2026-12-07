@@ -46,9 +46,10 @@ class OrderServiceTest {
     private Product product;
 
     @BeforeEach void setUp() {
-        service = new OrderService(orders, products, payments, activity, new SimulatedPaymentService(0),
+        service = new OrderService(orders, products, payments, activity,
             Clock.fixed(Instant.parse("2026-12-05T04:00:00Z"), ZoneId.of("Asia/Manila")), customers);
         product = new Product("Kapeng Barako", "Coffee", "Antipolo coffee", new BigDecimal("75.50"), null, true, 10);
+        org.springframework.test.util.ReflectionTestUtils.setField(product, "id", 1L);
     }
 
     private CreateOrderRequest request(String method) {
@@ -62,14 +63,14 @@ class OrderServiceTest {
         when(payments.save(any())).thenAnswer(call -> call.getArgument(0));
     }
 
-    @Test void allOnlineMethodsSaveSuccessfulServerGeneratedResults() {
+    @Test void onlineOrdersWaitForOwnerPaymentVerification() {
         stubPersistence();
         for (String method : List.of("GCASH", "MAYA", "CARD")) {
             var result = service.create(request(method));
             assertTrue(result.orderNumber().startsWith("KB-"));
-            assertEquals("PAID", result.paymentStatus());
-            assertEquals("PENDING", result.status());
-            assertTrue(result.simulated());
+            assertEquals("PENDING", result.paymentStatus());
+            assertEquals("PENDING_CONFIRMATION", result.status());
+            assertFalse(result.simulated());
             assertEquals(new BigDecimal("151.00"), result.total());
             assertEquals("Test Customer", result.customerName());
             assertEquals("TEST-CONTACT", result.contactNumber());
@@ -79,11 +80,11 @@ class OrderServiceTest {
         verify(payments, org.mockito.Mockito.times(3)).save(any(PaymentRecord.class));
     }
 
-    @Test void cashStaysPendingUntilOwnerConfirmsIt() {
+    @Test void cashOrderCanBeApprovedWithoutFalselyMarkingPaymentPaid() {
         stubPersistence();
         var result = service.create(request("CASH"));
         assertEquals("PENDING_PAYMENT", result.paymentStatus());
-        assertEquals("PENDING_PAYMENT", result.status());
+        assertEquals("PENDING_CONFIRMATION", result.status());
         assertFalse(result.simulated());
 
         ArgumentCaptor<ShopOrder> orderCaptor = ArgumentCaptor.forClass(ShopOrder.class);
@@ -95,24 +96,37 @@ class OrderServiceTest {
         when(orders.findByOrderNumber(result.orderNumber())).thenReturn(Optional.of(savedOrder));
         when(payments.findByOrder_OrderNumber(result.orderNumber())).thenReturn(Optional.of(savedPayment));
 
+        var approved = service.updateStatus(result.orderNumber(), "CONFIRMED", null);
+        assertEquals("CONFIRMED", approved.status());
+        assertEquals("PENDING_PAYMENT", approved.paymentStatus());
+        assertEquals(8, product.getStockQuantity());
         var paid = service.confirmCashPayment(result.orderNumber());
         assertEquals("PAID", paid.paymentStatus());
-        assertEquals("PENDING", paid.status());
+        assertEquals("CONFIRMED", paid.status());
         assertEquals("PAID", savedPayment.getStatus());
         assertEquals(409, org.junit.jupiter.api.Assertions.assertThrows(ResponseStatusException.class,
             () -> service.confirmCashPayment(result.orderNumber())).getStatusCode().value());
     }
 
-    @Test void savesFailedOnlineOutcomeChosenOnServer() {
-        var failing = new OrderService(orders, products, payments, activity, new SimulatedPaymentService(1),
-            Clock.fixed(Instant.parse("2026-12-05T04:00:00Z"), ZoneId.of("Asia/Manila")), customers);
+    @Test void onlinePaymentIsMarkedPaidOnlyAfterOwnerVerification() {
         stubPersistence();
-
-        var result = failing.create(request("MAYA"));
-
-        assertEquals("FAILED", result.paymentStatus());
-        assertEquals("PENDING_PAYMENT", result.status());
-        assertTrue(result.simulated());
+        var result = service.create(request("MAYA"));
+        ArgumentCaptor<ShopOrder> orderCaptor=ArgumentCaptor.forClass(ShopOrder.class);
+        ArgumentCaptor<PaymentRecord> paymentCaptor=ArgumentCaptor.forClass(PaymentRecord.class);
+        verify(orders).saveAndFlush(orderCaptor.capture());verify(payments).save(paymentCaptor.capture());
+        ShopOrder savedOrder=orderCaptor.getValue();PaymentRecord savedPayment=paymentCaptor.getValue();
+        when(orders.findByOrderNumber(result.orderNumber())).thenReturn(Optional.of(savedOrder));
+        when(payments.findByOrder_OrderNumber(result.orderNumber())).thenReturn(Optional.of(savedPayment));
+        assertEquals("PENDING", savedPayment.getStatus());
+        assertEquals(10, product.getStockQuantity());
+        var verified=service.verifyOnlinePayment(result.orderNumber());
+        assertEquals("PAID", verified.paymentStatus());
+        assertEquals("PENDING_CONFIRMATION", verified.status());
+        assertEquals("PAID", savedPayment.getStatus());
+        assertEquals(null, savedPayment.getProviderPaymentId());
+        assertEquals(10, product.getStockQuantity());
+        assertEquals(409, org.junit.jupiter.api.Assertions.assertThrows(ResponseStatusException.class,
+            () -> service.verifyOnlinePayment(result.orderNumber())).getStatusCode().value());
         verify(payments).save(any(PaymentRecord.class));
     }
 
@@ -154,6 +168,9 @@ class OrderServiceTest {
         savedOrder.setCustomerDetails("+63 917-123-4567", savedOrder.getInstructions());
         PaymentRecord savedPayment = paymentCaptor.getValue();
         CustomerProfile savedCustomer = new CustomerProfile("09171234567", "Test Customer", "+63 917-123-4567");
+        when(orders.findByOrderNumber(created.orderNumber())).thenReturn(Optional.of(savedOrder));
+        when(payments.findByOrder_OrderNumber(created.orderNumber())).thenReturn(Optional.of(savedPayment));
+        service.verifyOnlinePayment(created.orderNumber());
         when(orders.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(savedOrder));
         when(payments.findByOrder_OrderNumber(created.orderNumber())).thenReturn(Optional.of(savedPayment));
         when(customers.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(savedCustomer));
@@ -193,6 +210,8 @@ class OrderServiceTest {
         when(orders.findByOrderNumber(created.orderNumber())).thenReturn(Optional.of(savedOrder));
         when(payments.findByOrder_OrderNumber(created.orderNumber())).thenReturn(Optional.of(savedPayment));
 
+        service.verifyOnlinePayment(created.orderNumber());
+        service.updateStatus(created.orderNumber(), "CONFIRMED", null);
         var completed = service.updateStatus(created.orderNumber(), "COMPLETED", null);
 
         assertEquals("COMPLETED", completed.status());

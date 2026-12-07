@@ -1,5 +1,5 @@
 const $ = (selector, root = document) => root.querySelector(selector);
-const state = { products: [], cart: new Map(), category: "All", payment: "GCASH" };
+const state = { products: [], cart: new Map(), category: "All", search: "", payment: "GCASH", orderPollTimer: null, orderPollId: 0 };
 const money = value => new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" }).format(Number(value || 0));
 const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, ch => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[ch]));
 const photoByCategory = category => {
@@ -22,21 +22,24 @@ function toast(message) {
   clearTimeout(toast.timer); toast.timer = setTimeout(() => el.classList.remove("show"), 2800);
 }
 function renderTabs() {
-  const categories = ["All", ...new Set(state.products.map(p => p.category).filter(Boolean))];
+  const known=new Map(state.products.map(product=>[String(product.category||"").toLowerCase(),product.category]).filter(([key])=>key));
+  const categories=["All","Coffee","Tea","Treats",...[...known.entries()].filter(([key])=>!new Set(["coffee","tea","treats"]).has(key)).map(([,label])=>label)];
   $("#category-tabs").innerHTML = categories.map(category =>
     '<button type="button" class="' + (category === state.category ? "active" : "") + '" data-category="' + escapeHtml(category) + '">' + escapeHtml(category) + "</button>"
   ).join("");
 }
 function renderProducts() {
-  const products = state.products.filter(p => state.category === "All" || p.category === state.category);
-  $("#menu-count").textContent = products.length + (products.length === 1 ? " item" : " items") + " · made fresh for you";
+  const query=state.search.trim().toLocaleLowerCase();
+  const products = state.products.filter(p => (state.category === "All" || String(p.category||"").toLowerCase() === state.category.toLowerCase())
+    && (!query||[p.name,p.category,p.description].some(value=>String(value||"").toLocaleLowerCase().includes(query))));
+  $("#menu-count").textContent = products.length + (products.length === 1 ? " item" : " items") + (query?" found":" · made fresh for you");
   $("#product-grid").innerHTML = products.length ? products.map(product => {
     const soldOut = product.stockQuantity != null && product.stockQuantity <= 0;
     const sizes = product.sizes?.length ? product.sizes : ["Regular"];
     const sizePicker = sizes.length > 1 ? '<label class="product-size-label">Choose a size<select class="product-size" aria-label="Choose size for ' + escapeHtml(product.name) + '"><option value="">Select size</option>' + sizes.map(size => '<option value="' + escapeHtml(size) + '">' + escapeHtml(size) + ' · ' + money(sizePrice(product, size)) + '</option>').join("") + '</select></label>' : '<small class="product-size-single">' + escapeHtml(sizes[0]) + '</small>';
     const initialPrice = sizes.length > 1 ? Math.min(...sizes.map(size => sizePrice(product, size))) : sizePrice(product, sizes[0]);
     return '<article class="product-card"><div class="product-photo-wrap"><img class="product-photo" src="' + escapeHtml(photoFor(product)) + '" alt="' + escapeHtml(product.name) + '" loading="lazy"><span class="photo-tag">' + escapeHtml(product.category || "Made fresh") + '</span></div><div class="product-info"><div class="product-title-row"><h3>' + escapeHtml(product.name) + '</h3><span class="product-price" data-product-price>' + (sizes.length > 1 ? 'From ' : '') + money(initialPrice) + '</span></div><p class="product-description">' + escapeHtml(product.description || "A little comfort, freshly prepared.") + '</p>' + sizePicker + '<button class="product-action" type="button" data-add="' + Number(product.id) + '"' + ((soldOut || sizes.length > 1) ? " disabled" : "") + '>' + (soldOut ? "Sold out" : "Add to bag  +") + '</button></div></article>';
-  }).join("") : '<div class="menu-loading">We’re preparing this part of the menu. Please check back soon.</div>';
+  }).join("") : '<div class="menu-loading">'+(query?'No Products Found. Try another name, category, or description.':'We’re preparing this part of the menu. Please check back soon.')+'</div>';
 }
 function renderCart() {
   const rows = [...state.cart.values()];
@@ -45,6 +48,7 @@ function renderCart() {
   $("#cart-count").textContent = count; $("#bag-count").textContent = count; $("#bag-total").textContent = money(total);
   const badge = $("#cart-count"); badge.classList.remove("bump"); requestAnimationFrame(() => badge.classList.add("bump"));
   $("#checkout-submit").disabled = rows.length === 0;
+  $("#clear-bag-open").disabled = rows.length === 0;
   $("#bag-items").innerHTML = rows.length ? rows.map(({ product, quantity, size, key }) =>
     '<div class="bag-row"><img src="' + escapeHtml(photoFor(product)) + '" alt=""><span><b>' + escapeHtml(product.name) + '</b><small>' + escapeHtml(size) + ' · ' + money(rowUnitPrice(product, size)) + ' each</small><span class="bag-qty"><button type="button" data-step="-1" data-key="' + escapeHtml(key) + '" aria-label="Remove one">−</button><span>' + quantity + '</span><button type="button" data-step="1" data-key="' + escapeHtml(key) + '" aria-label="Add one">+</button></span></span><b class="bag-price">' + money(rowUnitPrice(product, size) * quantity) + '</b></div>'
   ).join("") : '<p class="bag-empty">Your bag is waiting for something lovely.</p>';
@@ -97,7 +101,11 @@ async function placeOrder(event) {
     });
     const order = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(order.message || "We couldn’t place that order. Please try again.");
-    await showOrderConfirmation(order.orderNumber);
+    sessionStorage.setItem("kapengBarakoPendingOrder",order.orderNumber);
+    state.cart.clear();renderCart();
+    $("#customer-name").value="";$("#customer-phone").value="";$("#customer-instructions").value="";
+    $("#cart-dialog").close();
+    await showOrderWaiting(order.orderNumber);
   } catch (errorValue) {
     error.textContent = errorValue.message || "We couldn’t place that order. Please try again.";
   } finally {
@@ -108,11 +116,17 @@ async function placeOrder(event) {
 $("#year").textContent = new Date().getFullYear();
 $("#cart-open").addEventListener("click", () => $("#cart-dialog").showModal());
 $("#cart-close").addEventListener("click", () => $("#cart-dialog").close());
+$("#clear-bag-open").addEventListener("click",()=>{if(state.cart.size)$("#clear-bag-dialog").showModal();});
+$("#clear-bag-cancel").addEventListener("click",()=>$("#clear-bag-dialog").close("cancel"));
+$("#clear-bag-close").addEventListener("click",()=>$("#clear-bag-dialog").close("cancel"));
+$("#clear-bag-confirm").addEventListener("click",()=>{state.cart.clear();renderCart();$("#clear-bag-dialog").close("confirm");});
 $("#checkout-form").addEventListener("submit", event => { event.preventDefault(); openPaymentConfirmation(); });
 $("#category-tabs").addEventListener("click", event => {
   const button = event.target.closest("[data-category]"); if (!button) return;
   state.category = button.dataset.category; renderTabs(); renderProducts();
 });
+$("#menu-search-input").addEventListener("input",event=>{state.search=event.target.value;$("#menu-search-clear").hidden=!state.search;renderProducts();});
+$("#menu-search-clear").addEventListener("click",()=>{$("#menu-search-input").value="";state.search="";$("#menu-search-clear").hidden=true;renderProducts();$("#menu-search-input").focus();});
 $("#product-grid").addEventListener("click", event => {
   const button = event.target.closest("[data-add]"); if (button) addToBag(button.dataset.add, button.closest(".product-info").querySelector(".product-size")?.value);
 });
@@ -140,16 +154,16 @@ document.querySelectorAll("[data-payment]").forEach(button => button.addEventLis
 function paymentLabel(method) { return ({ GCASH:"GCash", MAYA:"Maya", CARD:"Debit / credit card", CASH:"Cash" })[method] || method; }
 function renderPaymentInstructions() {
   $("#payment-instructions").textContent = state.payment === "CASH"
-    ? "Pay cash when you collect your order. Payment stays Pending Payment until the owner confirms receipt."
-    : "This " + paymentLabel(state.payment) + " result is simulated for this presentation. No money is charged or transferred, and no card details are collected.";
+    ? "Pay cash when you collect your order. Payment stays Pending Payment until the owner confirms the cash was received."
+    : "Submit your order for owner review. Complete " + paymentLabel(state.payment) + " outside this website; the owner will verify receipt before approving your order.";
 }
 function openPaymentConfirmation() {
   const cash = state.payment === "CASH";
-  $("#payment-confirm-title").textContent = cash ? "Place cash order" : "Confirm " + paymentLabel(state.payment) + " payment";
+  $("#payment-confirm-title").textContent = cash ? "Place cash order" : "Submit " + paymentLabel(state.payment) + " order";
   $("#payment-confirm-description").textContent = cash
-    ? "Pay when you collect the order. The owner will mark it Paid after receiving the cash."
-    : "Continue with a simulated " + paymentLabel(state.payment) + " result. No money will be charged or transferred.";
-  $("#payment-confirm-submit").textContent = cash ? "Place cash order" : "Confirm and place order";
+    ? "The owner will review and confirm the order. Payment remains pending until the owner records the cash as received."
+    : "Your order will wait for owner confirmation. Payment is not recorded as Paid until the owner verifies that it was received.";
+  $("#payment-confirm-submit").textContent = "Submit order";
   $("#payment-confirm-dialog").showModal();
 }
 document.querySelectorAll('.shop-nav a[href="#menu"]').forEach(a => a.addEventListener("click", () => $("#shop-nav").classList.remove("open")));
@@ -172,21 +186,66 @@ loadMenu().catch(() => {
 renderPaymentInstructions();
 async function showOrderConfirmation(orderNumber) {
   const order = await fetch("/api/public/orders/" + encodeURIComponent(orderNumber), { credentials: "same-origin" }).then(r => r.ok ? r.json() : Promise.reject(new Error("Order not found")));
+  await showApprovedOrder(order);
+}
+function publicPaymentStatus(order){
+  if(order.paymentStatus==="PENDING_PAYMENT")return "Pending Payment";
+  if(order.paymentStatus==="PENDING")return order.status==="PENDING_CONFIRMATION"?"Awaiting Confirmation":"Pending";
+  return statusLabel(order.paymentStatus);
+}
+function statusLabel(value){return String(value||"").toLowerCase().replaceAll("_"," ").replace(/\b\w/g,letter=>letter.toUpperCase());}
+async function showApprovedOrder(order) {
   const title = $("#confirmation-title"); const message = $("#confirmation-message");
-  const paymentStatus = order.paymentStatus === "PENDING_PAYMENT" ? "Pending Payment" : order.paymentStatus;
   title.textContent = "Your order has been successfully placed!";
-  message.textContent = order.paymentMethod === "CASH"
-    ? "Pay cash when collecting your order. Payment remains pending until the owner confirms receipt."
-    : order.paymentStatus === "PAID"
-      ? "Payment status: Paid (simulated for presentation). No money was charged or transferred."
-      : "The simulated payment failed. No money was charged or transferred; your order is saved with Failed status.";
-  $("#success-order").innerHTML = '<b>Order Number</b> · ' + escapeHtml(order.orderNumber) + '<br><b>Customer</b> · ' + escapeHtml(order.customerName || "Customer") + ' · ' + escapeHtml(order.contactNumber || "") + '<br><b>Order date</b> · ' + new Intl.DateTimeFormat("en-PH", { dateStyle:"medium", timeStyle:"short", timeZone:"Asia/Manila" }).format(new Date(order.createdAt)) + ' PHT<br><b>Products</b><br>' + order.items.map(item => escapeHtml(item.name) + ' · ' + escapeHtml(item.size) + ' × ' + item.quantity + ' · ' + money(item.lineTotal)).join("<br>") + '<br><b>Total</b> · ' + money(order.total) + '<br><b>Payment method</b> · ' + escapeHtml(paymentLabel(order.paymentMethod)) + '<br><b>Payment status</b> · ' + escapeHtml(paymentStatus);
+  message.textContent = order.paymentMethod === "CASH"&&order.paymentStatus!=="PAID"
+    ? "The owner confirmed your order. Payment remains Pending Payment until the cash is received."
+    : "The owner approved your order and verified that its payment was received.";
+  const orderedItems=order.items.map(item=>escapeHtml(item.name)+" · "+escapeHtml(item.size)+" · "+item.quantity+" × "+money(item.unitPrice)+" = "+money(item.lineTotal)).join("<br>");
+  const paymentStatus=publicPaymentStatus(order);
+  $("#success-order").innerHTML = '<b>Order Number</b>: '+escapeHtml(order.orderNumber)+'<br><b>Customer</b>: '+escapeHtml(order.customerName||"Customer")+'<br><b>Contact</b>: '+escapeHtml(order.contactNumber||"—")+'<br><b>Order Date</b>: '+new Intl.DateTimeFormat("en-PH",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Manila"}).format(new Date(order.createdAt))+" PHT<br><b>Products</b><br>"+orderedItems+'<br><b>Subtotal</b>: '+money(order.total)+'<br><b>Total</b>: '+money(order.total)+'<br><b>Payment Method</b>: '+escapeHtml(paymentLabel(order.paymentMethod))+'<br><b>Payment Status</b>: '+escapeHtml(paymentStatus);
   const receipt = "/api/public/orders/" + encodeURIComponent(order.orderNumber) + "/receipt";
   $("#customer-download-receipt").href = receipt;
   $("#customer-print-receipt").onclick = () => window.open(receipt + "?download=false", "_blank", "noopener");
+  sessionStorage.removeItem("kapengBarakoPendingOrder");
   $("#success-dialog").showModal();
-  state.cart.clear(); $("#customer-name").value = ""; $("#customer-phone").value = ""; $("#customer-instructions").value = ""; renderCart();
 }
+function orderApproved(order){
+  const approved=["CONFIRMED","PREPARING","READY","COMPLETED"].includes(order.status);
+  return approved&&(order.paymentMethod==="CASH"||order.paymentStatus==="PAID");
+}
+function showOrderWaiting(orderNumber){
+  const pollId=++state.orderPollId;
+  clearTimeout(state.orderPollTimer);
+  $(".waiting-coffee-loader").hidden=false;$("#order-wait-title").textContent="PLEASE WAIT";$(".waiting-submitted").textContent="Your order has been submitted successfully!";
+  $("#wait-order-number").textContent=orderNumber;
+  $("#wait-payment-status").textContent="Awaiting Confirmation";
+  $("#wait-order-status").textContent="Pending Confirmation";
+  $("#waiting-live-message").textContent="Checking for the owner’s confirmation…";
+  if(!$("#order-wait-dialog").open)$("#order-wait-dialog").showModal();
+  const poll=async()=>{
+    if(pollId!==state.orderPollId)return;
+    try{
+      const response=await fetch("/api/public/orders/"+encodeURIComponent(orderNumber),{credentials:"same-origin"});
+      if(!response.ok)throw new Error("Could not check order status yet.");
+      const order=await response.json();
+      $("#wait-order-status").textContent=statusLabel(order.status);
+      $("#wait-payment-status").textContent=order.status==="PENDING_CONFIRMATION"?"Awaiting Confirmation":publicPaymentStatus(order);
+      if(order.status==="CANCELLED"){
+        sessionStorage.removeItem("kapengBarakoPendingOrder");$(".waiting-coffee-loader").hidden=true;
+        $("#waiting-live-message").textContent="The shop owner cancelled this order. Please contact the shop if you need help.";return;
+      }
+      if(orderApproved(order)){
+        clearTimeout(state.orderPollTimer);$("#order-wait-dialog").close();await showApprovedOrder(order);return;
+      }
+      $("#waiting-live-message").textContent="Your order is waiting for the shop owner to review it. Keep this page open for updates.";
+    }catch(error){$("#waiting-live-message").textContent="We couldn’t check the order just now. We’ll try again shortly.";}
+    state.orderPollTimer=setTimeout(poll,3500);
+  };
+  poll();
+}
+$("#waiting-back-shop").addEventListener("click",()=>{state.orderPollId++;clearTimeout(state.orderPollTimer);sessionStorage.removeItem("kapengBarakoPendingOrder");$("#order-wait-dialog").close();$("#menu").scrollIntoView({behavior:"smooth"});});
+$("#success-dialog").addEventListener("close",()=>{$("#menu").scrollIntoView({behavior:"smooth"});});
+const resumedOrder=sessionStorage.getItem("kapengBarakoPendingOrder");if(resumedOrder)showOrderWaiting(resumedOrder);
 fetch("/api/public/business").then(r=>r.ok?r.json():null).then(business=>{if(business){$("#business-name").textContent=business.name;$("#business-owner").textContent=business.ownerName;$("#business-location").textContent=business.location;$("#business-days").textContent=business.businessDays;$("#business-hours").textContent=business.businessHours;$("#business-telephone b").textContent=business.telephone;$("#business-mobile b").textContent=business.mobile;$("#business-telephone").href="tel:"+business.telephone.replace(/[^\d+]/g,"");$("#business-mobile").href="tel:"+business.mobile.replace(/[^\d+]/g,"");}}).catch(()=>{});
 const heroWrap=$(".hero-image-wrap"),heroImage=$(".hero-image"),heroVideo=$("#hero-video"),heroCommercial=$("#hero-commercial-video"),heroLoading=$("#hero-video-loading");
 const heroSlides=[{caption:"BREWED IN ANTIPOLO",video:null},{caption:"A FRESHLY POURED CUP",video:heroVideo,src:"/coffee-pour.mp4"},{caption:"KAPENG BARAKO · PARA SA PUSO",video:heroCommercial,src:"/coffee-commercial.mp4"}];
