@@ -18,7 +18,7 @@
     <section class="login-form-side">
       <a href="/" class="back-to-shop">← Back to the shop</a>
       <div class="login-form-card">
-        <div class="login-icon"><img src="/kapeng-barako-logo.png" alt="Kapeng Barako logo" width="58" height="58"></div><span class="section-kicker">WELCOME BACK</span><h2>Owner sign in</h2><p class="login-subtitle">Your coffee shop is ready when you are.</p>
+        <div class="login-icon"><img id="login-logo-image" src="/kapeng-barako-logo.png" alt="Kapeng Barako logo" width="58" height="58" draggable="false"></div><span class="section-kicker">WELCOME BACK</span><h2>Owner sign in</h2><p class="login-subtitle">Your coffee shop is ready when you are.</p>
         <div class="login-error" id="login-error" role="alert"></div>
         <form id="owner-login" action="/login" method="post">
           <input type="hidden" name="_csrf" id="csrf-token">

@@ -6,6 +6,9 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "related_applications": [
+    {"platform":"webapp","url":"/manifest.webmanifest"}
+  ],
   "orientation": "portrait",
   "background_color": "#f5eee7",
   "theme_color": "#25130d",

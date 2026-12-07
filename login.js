@@ -1,4 +1,8 @@
 const errorBox = document.querySelector("#login-error");
+const loginLogo = document.querySelector("#login-logo-image");
+// The logo is decorative. Prevent Android image-action overlays (Download / visual search) on long press.
+loginLogo?.addEventListener("contextmenu", event => event.preventDefault());
+loginLogo?.addEventListener("dragstart", event => event.preventDefault());
 const query = new URLSearchParams(location.search);
 if (query.has("error")) errorBox.textContent = "That username or password didn’t match. Please try again.";
 if (query.has("logout")) errorBox.textContent = "You’ve been signed out.";
