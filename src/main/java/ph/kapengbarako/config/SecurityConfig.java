@@ -48,6 +48,7 @@ public class SecurityConfig {
                 .ignoringRequestMatchers("/api/webhooks/**"))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/login", "/login/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/downloads/kapeng-barako.apk").permitAll()
                 .requestMatchers("/", "/index.html", "/app.js", "/app.css", "/sw.js", "/pwa.js", "/icon.svg", "/pwa-icon-192.png", "/pwa-icon-512.png", "/pwa-icon-maskable-192.png", "/pwa-icon-maskable-512.png", "/kapeng-barako-logo.png", "/feedback-qr.png", "/manifest.webmanifest", "/favicon.ico", "/login.html", "/login.css", "/login.js", "/shop.css", "/shop.js", "/track.html", "/track.css", "/track.js").permitAll()
                 .requestMatchers(HttpMethod.GET, "/coffee-pour.mp4").permitAll()
                 .requestMatchers(HttpMethod.GET, "/coffee-commercial.mp4").permitAll()

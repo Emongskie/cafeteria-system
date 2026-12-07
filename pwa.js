@@ -1,62 +1,38 @@
 (() => {
   const installButton = document.querySelector("#install-app");
+  const apkInstallDialog = document.querySelector("#apk-install-dialog");
   const offlineBanner = document.querySelector("#offline-banner");
   if (!installButton) return;
 
-  const installedThisTabKey = "kapengBarakoInstalledThisTab";
-  let installPrompt = null;
-  let relatedPwaInstalled = false;
-  const standalone = () => window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
-  const androidPlatform = () => {
-    const platform = (window.navigator.userAgentData?.platform || window.navigator.platform || "").toLowerCase();
-    const userAgent = window.navigator.userAgent || "";
-    return platform === "android" || (/android/i.test(userAgent) && !/iphone|ipad|ipod/i.test(userAgent));
-  };
-  const installedThisTab = () => { try { return sessionStorage.getItem(installedThisTabKey) === "1"; } catch { return false; } };
-  const markInstalledThisTab = () => { try { sessionStorage.setItem(installedThisTabKey, "1"); } catch { /* The install event still hides the current button. */ } };
-  const clearInstalledThisTab = () => { try { sessionStorage.removeItem(installedThisTabKey); } catch { /* Session storage is optional. */ } };
-  const updateInstallVisibility = () => {
-    installButton.hidden = !androidPlatform() || standalone() || installedThisTab() || relatedPwaInstalled;
-  };
+  const androidDevice = /android/i.test(window.navigator.userAgent || "")
+    && !/iphone|ipad|ipod/i.test(window.navigator.userAgent || "");
+  const nativeApkApp = typeof window.KapengBarakoNative !== "undefined";
+  installButton.hidden = !androidDevice || nativeApkApp;
 
-  updateInstallVisibility();
-  if (androidPlatform() && !standalone() && typeof navigator.getInstalledRelatedApps === "function") {
-    navigator.getInstalledRelatedApps().then(apps => {
-      relatedPwaInstalled = apps.some(app => app.platform === "webapp");
-      updateInstallVisibility();
-    }).catch(() => {});
-  }
-  window.addEventListener("beforeinstallprompt", event => {
-    if (!androidPlatform() || standalone()) return;
-    event.preventDefault();
-    clearInstalledThisTab();
-    relatedPwaInstalled = false;
-    installPrompt = event;
-    updateInstallVisibility();
-  });
-  installButton.addEventListener("click", async () => {
-    if (!androidPlatform() || standalone()) return;
-    if (installPrompt) {
-      const prompt = installPrompt;
-      installPrompt = null;
-      try {
-        await prompt.prompt();
-        const choice = await prompt.userChoice;
-        if (choice?.outcome === "accepted") return;
-        if (choice?.outcome === "dismissed") toast("Installation was cancelled.");
-      } catch {
-        toast("Chrome could not open the install dialog. Please try again.");
-      }
-      updateInstallVisibility();
+  installButton.addEventListener("click", event => {
+    if (!androidDevice || nativeApkApp) {
+      event.preventDefault();
       return;
     }
-    toast("Chrome has not made the app install dialog available yet. Please try again shortly.");
+
+    const url = installButton.dataset.apkUrl || "/downloads/kapeng-barako.apk";
+    const download = document.createElement("a");
+    download.href = url;
+    download.download = "kapeng-barako.apk";
+    download.hidden = true;
+    document.body.append(download);
+    download.click();
+    download.remove();
+
+    window.setTimeout(() => {
+      if (apkInstallDialog?.showModal && !apkInstallDialog.open) apkInstallDialog.showModal();
+    }, 450);
   });
 
-  window.addEventListener("appinstalled", () => {
-    installPrompt = null;
-    markInstalledThisTab();
-    installButton.hidden = true;
+  document.querySelector("#apk-install-close")?.addEventListener("click", () => apkInstallDialog?.close());
+  document.querySelector("#apk-install-done")?.addEventListener("click", () => apkInstallDialog?.close());
+  apkInstallDialog?.addEventListener("click", event => {
+    if (event.target === apkInstallDialog) apkInstallDialog.close();
   });
 
   const updateConnection = () => {
