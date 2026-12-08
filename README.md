@@ -65,6 +65,21 @@ The repository includes a Render Docker blueprint and production profile. The ap
 3. After deployment, sign in at the Render URL with `OWNER_USERNAME` (default `owner`) and your chosen password.
 4. Product and owner image uploads are stored as image bytes in the PostgreSQL database. Image reads require the owner session and responses are not cached. No payment gateway account or API key is needed for this presentation flow.
 
+## Vercel deployment
+
+This Java 21 Spring Boot application deploys as a Docker container using the repository's existing `Dockerfile`; it is not a static-only Vercel project. Import this repository, select the **Container** framework, and use the `sin1` (Singapore) function region. The container listens on Vercel's `PORT` value and defaults to port 80.
+
+Set these runtime environment variables in Vercel's private project settings:
+
+| Variable | Purpose |
+| --- | --- |
+| `SPRING_PROFILES_ACTIVE` | Set to `prod` |
+| `DB_URL` | Existing Neon PostgreSQL JDBC URL |
+| `DB_USERNAME` | Existing Neon database role |
+| `DB_PASSWORD` | Existing Neon role password |
+
+Keep the existing Neon database. Spring Session JDBC adds its session tables to that database so customer, Owner, and Staff sessions survive container restarts and scaling. Product and owner images are already stored in PostgreSQL, so Vercel does not need persistent disk uploads. The image upload limit is 4 MB to stay below the container request-size limit after multipart overhead. Do not put database credentials in this repository.
+
 The workspace uses database-backed accounts with BCrypt password hashes. On first startup, the existing `OWNER_USERNAME` and `OWNER_PASSWORD` environment values are copied into the database once; later deployments do not overwrite the owner's saved credentials. The Owner creates staff accounts in Settings and assigns page permissions. Staff cannot create owners, and page access is checked by the server as well as the interface. Every user can update their own username and password in Account Security after verifying their current password. Password changes sign out active sessions.
 
 The owner area is protected by a session login and CSRF checks. Change the local-only default before sharing the app. The public health endpoint reveals only service status.
@@ -87,7 +102,7 @@ Payment rows are created with each order. Online payment verification and cash r
 
 ## Notes
 
-- The PWA shell can cache its static files after first load, but order and product changes require the Java service and database.
+- The website no longer includes PWA or APK installation features; a cleanup script unregisters previously installed service workers in visitors' browsers.
 - Product and owner images are stored in PostgreSQL and never included in the public GitHub source tree.
 - Render's free service can sleep and has no persistent disk. Neon data quotas, database wake-up delay, and backups need owner monitoring.
 

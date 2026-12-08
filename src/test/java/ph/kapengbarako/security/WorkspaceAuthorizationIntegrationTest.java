@@ -8,10 +8,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.Test;
+import jakarta.servlet.http.Cookie;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -42,26 +42,31 @@ class WorkspaceAuthorizationIntegrationTest {
         MvcResult login = mvc.perform(post("/login").with(csrf()).param("username", "joshua.barista")
                 .param("password", STAFF_PASSWORD).param("workspaceRole", "STAFF"))
             .andExpect(status().is3xxRedirection()).andReturn();
-        MockHttpSession staffSession = (MockHttpSession) login.getRequest().getSession(false);
-        assertNotNull(staffSession);
+        Cookie staffSession = sessionCookie(login);
 
-        mvc.perform(get("/api/workspace/me").session(staffSession))
+        mvc.perform(get("/api/workspace/me").cookie(staffSession))
             .andExpect(status().isOk()).andExpect(jsonPath("$.role").value("STAFF"))
             .andExpect(jsonPath("$.recoveryPasscodeConfigured").value(true));
-        mvc.perform(get("/api/dashboard").session(staffSession))
+        mvc.perform(get("/api/dashboard").cookie(staffSession))
             .andExpect(status().isOk()).andExpect(jsonPath("$.recentActivities").isEmpty())
             .andExpect(jsonPath("$.paymentBreakdown").isEmpty());
-        mvc.perform(get("/api/order-history").session(staffSession)).andExpect(status().isOk());
-        mvc.perform(get("/api/orders").session(staffSession)).andExpect(status().isForbidden());
-        mvc.perform(get("/api/settings").session(staffSession)).andExpect(status().isForbidden());
-        mvc.perform(get("/api/workspace/accounts").session(staffSession)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/order-history").cookie(staffSession)).andExpect(status().isOk());
+        mvc.perform(get("/api/orders").cookie(staffSession)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/settings").cookie(staffSession)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/workspace/accounts").cookie(staffSession)).andExpect(status().isForbidden());
 
         MvcResult ownerLogin = mvc.perform(post("/login").with(csrf()).param("username", "Mark")
                 .param("password", "Initial owner password 19").param("workspaceRole", "OWNER"))
             .andExpect(status().is3xxRedirection()).andReturn();
-        MockHttpSession ownerSession = (MockHttpSession) ownerLogin.getRequest().getSession(false);
-        assertNotNull(ownerSession);
-        mvc.perform(get("/api/settings").session(ownerSession)).andExpect(status().isOk());
-        mvc.perform(get("/api/workspace/accounts").session(ownerSession)).andExpect(status().isOk());
+        Cookie ownerSession = sessionCookie(ownerLogin);
+        mvc.perform(get("/api/settings").cookie(ownerSession)).andExpect(status().isOk());
+        mvc.perform(get("/api/workspace/accounts").cookie(ownerSession)).andExpect(status().isOk());
+    }
+
+    private static Cookie sessionCookie(MvcResult result) {
+        Cookie cookie = result.getResponse().getCookie("JSESSIONID");
+        if (cookie == null) cookie = result.getResponse().getCookie("SESSION");
+        assertNotNull(cookie);
+        return cookie;
     }
 }

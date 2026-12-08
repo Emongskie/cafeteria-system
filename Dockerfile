@@ -10,6 +10,6 @@ FROM eclipse-temurin:21-jre
 WORKDIR /app
 COPY --from=build /app/target/kapeng-barako-1.0.0.jar app.jar
 ENV SPRING_PROFILES_ACTIVE=prod
-EXPOSE 8080
-ENTRYPOINT ["sh", "-c", "exec java -XX:MaxRAMPercentage=70 -Dserver.port=${PORT:-8080} -jar /app/app.jar"]
+EXPOSE 80
+ENTRYPOINT ["sh", "-c", "exec java -XX:MaxRAMPercentage=70 -Dserver.port=${PORT:-80} -jar /app/app.jar"]
 

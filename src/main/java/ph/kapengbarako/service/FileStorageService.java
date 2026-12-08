@@ -23,7 +23,7 @@ public class FileStorageService {
     @Transactional
     public String storeImage(MultipartFile file) {
         if (file == null || file.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose an image file");
-        if (file.getSize() > 5_000_000) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Images must be 5 MB or smaller");
+        if (file.getSize() > 4_000_000) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Images must be 4 MB or smaller");
         String type = file.getContentType() == null ? "" : file.getContentType().toLowerCase(Locale.ROOT);
         if (!type.equals("image/jpeg") && !type.equals("image/png")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use a JPEG or PNG image");
         try {

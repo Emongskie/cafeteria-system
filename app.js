@@ -51,7 +51,7 @@ async function prepareImageForUpload(file){
   if(!["image/jpeg","image/png"].includes(file.type))throw new Error("Choose a JPEG or PNG image.");
   if(file.size>25_000_000)throw new Error("This image is too large to process. Choose one under 25 MB.");
   if(typeof createImageBitmap!=="function"){
-    if(file.size>5_000_000)throw new Error("This image is over 5 MB. Please resize it before uploading.");
+    if(file.size>4_000_000)throw new Error("This image is over 4 MB. Please resize it before uploading.");
     return file;
   }
   let bitmap;
@@ -66,10 +66,10 @@ async function prepareImageForUpload(file){
       context.drawImage(bitmap,0,0,canvas.width,canvas.height);
       const blob=await new Promise(resolve=>canvas.toBlob(resolve,file.type,file.type==="image/jpeg"?0.86:undefined));
       if(!blob)throw new Error("Could not prepare this image. Please try another file.");
-      if(blob.size<=5_000_000)return blob;
+      if(blob.size<=4_000_000)return blob;
       scale*=0.82;
     }
-    throw new Error("The image is still over 5 MB after resizing. Choose a smaller image.");
+    throw new Error("The image is still over 4 MB after resizing. Choose a smaller image.");
   }finally{bitmap.close?.();}
 }
 function toast(message) { const el=$("#toast"); el.textContent=message; el.classList.add("show"); clearTimeout(toast.timer); toast.timer=setTimeout(()=>el.classList.remove("show"),3500); }
