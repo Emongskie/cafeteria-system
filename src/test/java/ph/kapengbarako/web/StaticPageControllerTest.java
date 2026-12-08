@@ -2,10 +2,11 @@ package ph.kapengbarako.web;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
-import javax.imageio.ImageIO;
+import java.util.List;
 import org.springframework.core.io.ClassPathResource;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -27,8 +28,7 @@ class StaticPageControllerTest {
         assertTrue(shopHtml.matches("(?s).*?/shop\\.js\\?v=[a-f0-9]{20}.*"));
         assertTrue(shopHtml.matches("(?s).*?/splash\\.js\\?v=[a-f0-9]{20}.*"));
         assertTrue(ownerHtml.matches("(?s).*?/splash\\.css\\?v=[a-f0-9]{20}.*"));
-        assertTrue(shopHtml.matches("(?s).*?/pwa\\.js\\?v=[a-f0-9]{20}.*"));
-        assertTrue(shopHtml.matches("(?s).*?/manifest\\.webmanifest\\?v=[a-f0-9]{20}.*"));
+        assertTrue(shopHtml.matches("(?s).*?/unregister-sw\\.js\\?v=[a-f0-9]{20}.*"));
         assertTrue(shopHtml.matches("(?s).*?/kapeng-barako-logo\\.png\\?v=[a-f0-9]{20}.*"));
         assertTrue(ownerHtml.matches("(?s).*?/app\\.js\\?v=[a-f0-9]{20}.*"));
         assertTrue(staffHtml.contains("Staff Workspace"));
@@ -38,21 +38,28 @@ class StaticPageControllerTest {
         assertNotNull(shop.getHeaders().getETag());
         assertEquals(304, pages.shop(shop.getHeaders().getETag()).getStatusCode().value());
 
-        String manifest = new String(new ClassPathResource("static/manifest.webmanifest").getContentAsByteArray(), StandardCharsets.UTF_8);
-        assertTrue(manifest.contains("\"name\": \"KAPENG BARAKO\""));
-        assertTrue(manifest.contains("\"display\": \"standalone\""));
-        assertTrue(manifest.contains("\"sizes\":\"192x192\""));
-        assertTrue(manifest.contains("\"sizes\":\"512x512\""));
-        assertTrue(manifest.contains("\"purpose\":\"maskable\""));
-        assertTrue(manifest.contains("/pwa-icon-192.png"));
-        assertTrue(manifest.contains("/pwa-icon-512.png"));
-        assertEquals(192, ImageIO.read(new ClassPathResource("static/pwa-icon-192.png").getInputStream()).getWidth());
-        assertEquals(512, ImageIO.read(new ClassPathResource("static/pwa-icon-512.png").getInputStream()).getWidth());
-        assertEquals(192, ImageIO.read(new ClassPathResource("static/pwa-icon-maskable-192.png").getInputStream()).getHeight());
-        assertEquals(512, ImageIO.read(new ClassPathResource("static/pwa-icon-maskable-512.png").getInputStream()).getHeight());
+        String loginHtml = new String(new ClassPathResource("static/login.html").getContentAsByteArray(), StandardCharsets.UTF_8);
+        String trackHtml = new String(new ClassPathResource("static/track.html").getContentAsByteArray(), StandardCharsets.UTF_8);
+        for (String html : List.of(shopHtml, ownerHtml, staffHtml, loginHtml, trackHtml)) {
+            assertFalse(html.contains("Install App"));
+            assertFalse(html.toLowerCase().contains(".apk"));
+            assertFalse(html.contains("manifest.webmanifest"));
+        }
+        String shopScript = new String(new ClassPathResource("static/shop.js").getContentAsByteArray(), StandardCharsets.UTF_8);
+        String ownerScript = new String(new ClassPathResource("static/app.js").getContentAsByteArray(), StandardCharsets.UTF_8);
+        assertFalse(shopScript.contains("beforeinstallprompt"));
+        assertFalse(shopScript.contains("appinstalled"));
+        assertFalse(ownerScript.contains("serviceWorker.register"));
+        assertFalse(shopScript.contains("serviceWorker.register"));
+        String cleanup = new String(new ClassPathResource("static/unregister-sw.js").getContentAsByteArray(), StandardCharsets.UTF_8);
+        String retirementWorker = new String(new ClassPathResource("static/sw.js").getContentAsByteArray(), StandardCharsets.UTF_8);
+        assertTrue(cleanup.contains("getRegistrations"));
+        assertTrue(cleanup.contains("registration.unregister()"));
+        assertTrue(retirementWorker.contains("self.registration.unregister()"));
+        assertFalse(retirementWorker.contains("addEventListener(\"fetch\""));
     }
 
-    @Test void serviceWorkerAlwaysRevalidatesWhileFingerprintedAssetsCanBeImmutable() throws Exception {
+    @Test void retirementWorkerAndSensitiveRoutesRevalidateOrAvoidCachingWhileHashedAssetsAndMediaAreCached() throws Exception {
         CacheHeadersFilter filter = new CacheHeadersFilter();
         MockHttpServletRequest html = new MockHttpServletRequest("GET", "/owner.html");
         MockHttpServletResponse htmlResponse = new MockHttpServletResponse();
@@ -79,5 +86,11 @@ class StaticPageControllerTest {
         MockHttpServletResponse assetResponse = new MockHttpServletResponse();
         filter.doFilter(asset, assetResponse, (request, response) -> {});
         assertEquals("public, max-age=31536000, immutable", assetResponse.getHeader("Cache-Control"));
+
+        MockHttpServletRequest video = new MockHttpServletRequest("GET", "/coffee-commercial.mp4");
+        video.setParameter("v", "content-hash");
+        MockHttpServletResponse videoResponse = new MockHttpServletResponse();
+        filter.doFilter(video, videoResponse, (request, response) -> {});
+        assertEquals("public, max-age=31536000, immutable", videoResponse.getHeader("Cache-Control"));
     }
 }

@@ -59,7 +59,7 @@ class ReceiptServiceTest {
             for (var name : resources.getXObjectNames()) {
                 if (resources.getXObject(name) instanceof org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject image) {
                     if (image.getWidth() == 407 && image.getHeight() == 399) feedbackImages++;
-                    if (image.getWidth() == 1254 && image.getHeight() == 1254) brandLogoPresent = true;
+                    if (image.getWidth() == 512 && image.getHeight() == 512) brandLogoPresent = true;
                 }
             }
             assertEquals(1, feedbackImages);

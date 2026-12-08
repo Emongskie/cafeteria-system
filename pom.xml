@@ -34,7 +34,7 @@
       <resource>
         <directory>${project.basedir}</directory>
         <targetPath>static</targetPath>
-        <includes><include>index.html</include><include>owner.html</include><include>app.css</include><include>app.js</include><include>shop.css</include><include>shop.js</include><include>splash.css</include><include>splash.js</include><include>login.html</include><include>login.css</include><include>login.js</include><include>staff-login.html</include><include>staff-login.css</include><include>staff-login.js</include><include>track.html</include><include>track.css</include><include>track.js</include><include>manifest.webmanifest</include><include>sw.js</include><include>pwa.js</include><include>icon.svg</include></includes>
+        <includes><include>index.html</include><include>owner.html</include><include>app.css</include><include>app.js</include><include>shop.css</include><include>shop.js</include><include>splash.css</include><include>splash.js</include><include>login.html</include><include>login.css</include><include>login.js</include><include>staff-login.html</include><include>staff-login.css</include><include>staff-login.js</include><include>track.html</include><include>track.css</include><include>track.js</include><include>unregister-sw.js</include><include>sw.js</include></includes>
       </resource>
     </resources>
     <plugins>

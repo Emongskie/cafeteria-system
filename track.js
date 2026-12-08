@@ -5,7 +5,7 @@ const text = (selector, value) => { $(selector).textContent = value ?? "—"; };
 const titleCase = value => String(value || "").toLowerCase().replaceAll("_", " ").replace(/\b\w/g, c => c.toUpperCase());
 const paymentName = value => ({GCASH:"GCash",MAYA:"Maya",CARD:"Debit / credit card",CASH:"Cash"})[value] || value;
 const paymentState = value => value === "PENDING_PAYMENT" ? "Pending Payment" : titleCase(value);
-let timer = 0, requestBusy = false, latestOrder = null;
+let timer = 0, requestBusy = false, refreshBusy = false, latestOrder = null;
 
 function render(order) {
   latestOrder = order;
@@ -38,6 +38,8 @@ function render(order) {
 
 async function refreshOrder() {
   if (!token) { text("#track-title", "TRACKING LINK INVALID"); text("#track-message", "This order tracking link is missing its secure token."); $("#track-error").textContent = "Open the tracking link from your order confirmation."; return; }
+  if (document.hidden || refreshBusy) return;
+  refreshBusy=true;
   try {
     const response = await fetch(orderUrl, {cache:"no-store", credentials:"same-origin"});
     const order = await response.json().catch(() => ({}));
@@ -45,7 +47,11 @@ async function refreshOrder() {
     $("#track-error").textContent = "";
     render(order);
   } catch (error) { $("#track-error").textContent = error.message || "Could not update order status just now."; }
-  timer = setTimeout(refreshOrder, 3500);
+  finally {
+    refreshBusy=false;
+    const terminal=latestOrder&&["COMPLETED","CANCELLED","REJECTED"].includes(String(latestOrder.status||"").toUpperCase());
+    if (!document.hidden&&!terminal) timer=setTimeout(refreshOrder,15000);
+  }
 }
 
 async function submitReceipt(received) {
@@ -72,4 +78,5 @@ fetch("/api/public/business", {cache:"no-store"}).then(r => r.ok ? r.json() : nu
   });
 }).catch(() => {});
 refreshOrder();
+document.addEventListener("visibilitychange",()=>{if(document.hidden)clearTimeout(timer);else refreshOrder();});
 window.addEventListener("pagehide", () => clearTimeout(timer));

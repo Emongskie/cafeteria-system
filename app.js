@@ -47,8 +47,8 @@ async function api(path, options = {}) {
   }
   return response.status === 204 ? null : response.json();
 }
-async function prepareProductImage(file){
-  if(!["image/jpeg","image/png"].includes(file.type))throw new Error("Choose a JPEG or PNG product photo.");
+async function prepareImageForUpload(file){
+  if(!["image/jpeg","image/png"].includes(file.type))throw new Error("Choose a JPEG or PNG image.");
   if(file.size>25_000_000)throw new Error("This image is too large to process. Choose one under 25 MB.");
   if(typeof createImageBitmap!=="function"){
     if(file.size>5_000_000)throw new Error("This image is over 5 MB. Please resize it before uploading.");
@@ -57,14 +57,14 @@ async function prepareProductImage(file){
   let bitmap;
   try{bitmap=await createImageBitmap(file);}catch{throw new Error("The selected file is not a valid image.");}
   try{
-    const maxDimension=1600,needsResize=bitmap.width>maxDimension||bitmap.height>maxDimension,needsCompression=file.size>4_500_000;
+    const maxDimension=file.type==="image/png"&&file.size>750_000?1000:1200,needsResize=bitmap.width>maxDimension||bitmap.height>maxDimension,needsCompression=file.type==="image/jpeg"&&file.size>750_000;
     if(!needsResize&&!needsCompression)return file;
     let scale=Math.min(1,maxDimension/bitmap.width,maxDimension/bitmap.height),canvas=document.createElement("canvas");
     for(let attempt=0;attempt<5;attempt++){
       canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
       const context=canvas.getContext("2d");if(!context)throw new Error("Could not prepare this image. Please try another file.");
       context.drawImage(bitmap,0,0,canvas.width,canvas.height);
-      const blob=await new Promise(resolve=>canvas.toBlob(resolve,file.type,file.type==="image/jpeg"?0.9:undefined));
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,file.type,file.type==="image/jpeg"?0.86:undefined));
       if(!blob)throw new Error("Could not prepare this image. Please try another file.");
       if(blob.size<=5_000_000)return blob;
       scale*=0.82;
@@ -502,7 +502,7 @@ $("#product-form").addEventListener("submit",async event=>{
     const confirmed=await confirmAction(id?"Save this product?":"Add this product?",id?"Are you sure you want to Save this product?":"Are you sure you want to add this product?",id?"Confirm":"Yes, Add Product",false,async()=>{
       const file=$("#product-image").files[0];
       if(file){
-        const optimized=await prepareProductImage(file),body=new FormData();
+        const optimized=await prepareImageForUpload(file),body=new FormData();
         body.append("product",new Blob([JSON.stringify(payload)],{type:"application/json"}));body.append("file",optimized,file.name.replace(/\.[^.]+$/,"."+(optimized.type==="image/png"?"png":"jpg")));
         savedProduct=await api(id?"/products/"+encodeURIComponent(id)+"/with-image": "/products/with-image",{method:id?"PUT":"POST",body});
       } else savedProduct=await api(id?"/products/"+encodeURIComponent(id):"/products",{method:id?"PUT":"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
@@ -527,7 +527,7 @@ $("#supply-form").addEventListener("submit",async event=>{
 });
 $("#profile-form").addEventListener("submit",async event=>{
   event.preventDefault();if(!await confirmAction("Save this profile?","Are you sure you want to save this profile?","Yes, Save Profile"))return;const button=event.submitter;button.disabled=true;
-  try{let profile=await api("/profile",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:$("#profile-name").value.trim(),tagline:$("#profile-tagline").value.trim(),location:state.settings?.location||state.profile.location})});const file=$("#profile-photo").files[0];if(file){const body=new FormData();body.append("file",file);profile=await api("/profile/photo",{method:"POST",body});}state.profile=profile;renderProfile();$("#profile-photo").value="";toast("Owner profile saved.");}catch(e){toast(e.message);}finally{button.disabled=false;}
+  try{let profile=await api("/profile",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:$("#profile-name").value.trim(),tagline:$("#profile-tagline").value.trim(),location:state.settings?.location||state.profile.location})});const file=$("#profile-photo").files[0];if(file){const optimized=await prepareImageForUpload(file),body=new FormData();body.append("file",optimized,file.name.replace(/\.[^.]+$/,"."+(optimized.type==="image/png"?"png":"jpg")));profile=await api("/profile/photo",{method:"POST",body});}state.profile=profile;renderProfile();$("#profile-photo").value="";toast("Owner profile saved.");}catch(e){toast(e.message);}finally{button.disabled=false;}
 });
 $("#settings-form").addEventListener("submit",async event=>{
   event.preventDefault();if(!await confirmAction("Save shop settings?","Save these shop details and notification preferences?","Yes, Save Settings"))return;const button=event.submitter;button.disabled=true;
@@ -553,17 +553,16 @@ async function initializeWorkspace(){
   catch(error){toast(error.message||"Could not load your workspace.");}
 }
 initializeWorkspace();
-setInterval(()=>{if(state.workspace&&(state.workspace.role==="OWNER"||state.workspace.recoveryPasscodeConfigured)){loadEverything({announce:true});if(hasPermission("REPORTS"))runReport().catch(()=>{});}},15000);
-document.addEventListener("keydown",event=>{if(event.key==="Escape")closeMobileMenu();});
-if("serviceWorker" in navigator){
-  const hadController=!!navigator.serviceWorker.controller;
-  const buildMarker=document.currentScript?.src||"app.js";
-  navigator.serviceWorker.addEventListener("controllerchange",()=>{
-    if(!hadController||sessionStorage.getItem("kapengBarakoWorkerReloaded")===buildMarker)return;
-    sessionStorage.setItem("kapengBarakoWorkerReloaded",buildMarker);location.reload();
-  });
-  navigator.serviceWorker.register("/sw.js").then(registration=>registration.update()).catch(()=>{});
+let workspaceRefreshRunning=false;
+async function refreshWorkspaceData(){
+  if(document.hidden||workspaceRefreshRunning||!state.workspace||(state.workspace.role!=="OWNER"&&!state.workspace.recoveryPasscodeConfigured))return;
+  workspaceRefreshRunning=true;
+  try{await loadEverything({announce:true});if(hasPermission("REPORTS")&&!$("#reports-view").classList.contains("hidden"))await runReport().catch(()=>{});}
+  finally{workspaceRefreshRunning=false;}
 }
+setInterval(()=>refreshWorkspaceData(),60_000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshWorkspaceData();});
+document.addEventListener("keydown",event=>{if(event.key==="Escape")closeMobileMenu();});
 
 const logoutForm=$("#logout-form"), signOutDialog=$("#signout-dialog");
 logoutForm.addEventListener("submit",event=>{if(logoutForm.dataset.confirmed==="yes")return;event.preventDefault();signOutDialog.showModal();});

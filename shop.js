@@ -23,28 +23,33 @@ function rememberTrackingToken(token) {
   while (trackingTokens.size > 20) trackingTokens.delete(trackingTokens.values().next().value);
   saveTrackingTokens();
 }
+let activeOrderLinkRefresh=null;
 async function refreshActiveOrderLink() {
   const link = $("#track-latest-link");
-  if (!link) return;
-  const tokens = [...trackingTokens];
-  if (!tokens.length) { link.hidden = true; return; }
-  const results = await Promise.all(tokens.map(async token => {
-    try {
-      const response = await fetch("/api/public/orders/track/" + encodeURIComponent(token), { credentials: "same-origin", cache: "no-store" });
-      if (response.status === 404) return { token, invalid: true };
-      if (!response.ok) return { token, unknown: true };
-      const order = await response.json();
-      return { token, status: String(order.status || "").toUpperCase() };
-    } catch { return { token, unknown: true }; }
-  }));
-  const active = results.filter(row => ACTIVE_ORDER_STATUSES.has(row.status));
-  results.filter(row => row.invalid || (row.status && !ACTIVE_ORDER_STATUSES.has(row.status))).forEach(row => trackingTokens.delete(row.token));
-  saveTrackingTokens();
-  if (active.length) {
-    const latest = active.at(-1);
-    link.href = "/track.html?token=" + encodeURIComponent(latest.token);
-    link.hidden = false;
-  } else link.hidden = true;
+  if (!link || document.hidden) return;
+  if (activeOrderLinkRefresh) return activeOrderLinkRefresh;
+  activeOrderLinkRefresh=(async()=>{
+    const tokens = [...trackingTokens];
+    if (!tokens.length) { link.hidden = true; return; }
+    const results = await Promise.all(tokens.map(async token => {
+      try {
+        const response = await fetch("/api/public/orders/track/" + encodeURIComponent(token), { credentials: "same-origin", cache: "no-store" });
+        if (response.status === 404) return { token, invalid: true };
+        if (!response.ok) return { token, unknown: true };
+        const order = await response.json();
+        return { token, status: String(order.status || "").toUpperCase() };
+      } catch { return { token, unknown: true }; }
+    }));
+    const active = results.filter(row => ACTIVE_ORDER_STATUSES.has(row.status));
+    results.filter(row => row.invalid || (row.status && !ACTIVE_ORDER_STATUSES.has(row.status))).forEach(row => trackingTokens.delete(row.token));
+    saveTrackingTokens();
+    if (active.length) {
+      const latest = active.at(-1);
+      link.href = "/track.html?token=" + encodeURIComponent(latest.token);
+      link.hidden = false;
+    } else link.hidden = true;
+  })();
+  try { await activeOrderLinkRefresh; } finally { activeOrderLinkRefresh=null; }
 }
 const money = value => new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" }).format(Number(value || 0));
 const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, ch => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[ch]));
@@ -84,7 +89,7 @@ function renderProducts() {
     const sizes = product.sizes?.length ? product.sizes : ["Regular"];
     const sizePicker = sizes.length > 1 ? '<label class="product-size-label">Choose a size<select class="product-size" aria-label="Choose size for ' + escapeHtml(product.name) + '"><option value="">Select size</option>' + sizes.map(size => '<option value="' + escapeHtml(size) + '">' + escapeHtml(size) + ' · ' + money(sizePrice(product, size)) + '</option>').join("") + '</select></label>' : '<small class="product-size-single">' + escapeHtml(sizes[0]) + '</small>';
     const initialPrice = sizes.length > 1 ? Math.min(...sizes.map(size => sizePrice(product, size))) : sizePrice(product, sizes[0]);
-    return '<article class="product-card"><div class="product-photo-wrap"><img class="product-photo" src="' + escapeHtml(photoFor(product)) + '" alt="' + escapeHtml(product.name) + '" loading="lazy"><span class="photo-tag">' + escapeHtml(product.category || "Made fresh") + '</span></div><div class="product-info"><div class="product-title-row"><h3>' + escapeHtml(product.name) + '</h3><span class="product-price" data-product-price>' + (sizes.length > 1 ? 'From ' : '') + money(initialPrice) + '</span></div><p class="product-description">' + escapeHtml(product.description || "A little comfort, freshly prepared.") + '</p>' + sizePicker + '<button class="product-action" type="button" data-add="' + Number(product.id) + '"' + ((soldOut || sizes.length > 1) ? " disabled" : "") + '>' + (soldOut ? "Sold out" : "Add to bag  +") + '</button></div></article>';
+  return '<article class="product-card"><div class="product-photo-wrap"><img class="product-photo" src="' + escapeHtml(photoFor(product)) + '" alt="' + escapeHtml(product.name) + '" loading="lazy" decoding="async"><span class="photo-tag">' + escapeHtml(product.category || "Made fresh") + '</span></div><div class="product-info"><div class="product-title-row"><h3>' + escapeHtml(product.name) + '</h3><span class="product-price" data-product-price>' + (sizes.length > 1 ? 'From ' : '') + money(initialPrice) + '</span></div><p class="product-description">' + escapeHtml(product.description || "A little comfort, freshly prepared.") + '</p>' + sizePicker + '<button class="product-action" type="button" data-add="' + Number(product.id) + '"' + ((soldOut || sizes.length > 1) ? " disabled" : "") + '>' + (soldOut ? "Sold out" : "Add to bag  +") + '</button></div></article>';
   }).join("") : '<div class="menu-loading">'+(query?'No Products Found. Try another name, category, or description.':'We’re preparing this part of the menu. Please check back soon.')+'</div>';
 }
 function renderCart() {
@@ -183,8 +188,8 @@ async function placeOrder(event) {
 }
 $("#year").textContent = new Date().getFullYear();
 refreshActiveOrderLink();
-setInterval(refreshActiveOrderLink, 10000);
-window.addEventListener("focus", refreshActiveOrderLink);
+setInterval(()=>{if(!document.hidden)refreshActiveOrderLink();},60_000);
+window.addEventListener("focus",()=>{if(!document.hidden)refreshActiveOrderLink();});
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshActiveOrderLink(); });
 $("#cart-open").addEventListener("click", () => $("#cart-dialog").showModal());
 $("#cart-close").addEventListener("click", () => $("#cart-dialog").close());
@@ -258,7 +263,7 @@ loadMenu().catch(() => {
 renderPaymentInstructions();
 fetch("/api/public/business").then(r=>r.ok?r.json():null).then(business=>{if(business){$("#business-name").textContent=business.name;$("#business-owner").textContent=business.ownerName;$("#business-location").textContent=business.location;$("#business-days").textContent=business.businessDays;$("#business-hours").textContent=business.businessHours;$("#business-telephone b").textContent=business.telephone;$("#business-mobile b").textContent=business.mobile;$("#business-telephone").href="tel:"+business.telephone.replace(/[^\d+]/g,"");$("#business-mobile").href="tel:"+business.mobile.replace(/[^\d+]/g,"");}}).catch(()=>{});
 const heroWrap=$(".hero-image-wrap"),heroImage=$(".hero-image"),heroVideo=$("#hero-video"),heroCommercial=$("#hero-commercial-video"),heroLoading=$("#hero-video-loading");
-const heroSlides=[{caption:"BREWED WITH HEART",video:null},{caption:"A FRESHLY POURED CUP",video:heroVideo,src:"/coffee-pour.mp4"},{caption:"KAPENG BARAKO · PARA SA PUSO",video:heroCommercial,src:"/coffee-commercial.mp4"}];
+const heroSlides=[{caption:"BREWED WITH HEART",video:null},{caption:"A FRESHLY POURED CUP",video:heroVideo,src:"/coffee-pour.mp4?v=b258a4d247d2da42286a"},{caption:"KAPENG BARAKO · PARA SA PUSO",video:heroCommercial,src:"/coffee-commercial.mp4?v=c46e820cf5ee23a0fbd3"}];
 const heroPlayButton=$("#hero-video-play"),HERO_IMAGE_DURATION=10000;
 let activeHeroSlide=0,heroTimer=null,heroDeadline=0,heroRemaining=HERO_IMAGE_DURATION;
 function clearHeroTimer(){if(heroTimer!==null){clearTimeout(heroTimer);heroTimer=null;}heroDeadline=0;}
@@ -269,22 +274,22 @@ function scheduleHeroAdvance(delay=HERO_IMAGE_DURATION){
 function showHeroPlayControl(){heroLoading.classList.remove("visible");heroPlayButton.hidden=false;}
 function playHeroVideo(video,{resume=false}={}){
   if(video!==heroSlides[activeHeroSlide].video||document.hidden)return;
-  video.muted=true;video.loop=false;heroPlayButton.hidden=true;
+  clearHeroTimer();video.classList.add("is-active");heroWrap.classList.add("is-video-active");heroImage.setAttribute("aria-hidden","true");video.muted=true;video.loop=false;heroPlayButton.hidden=true;
   if(!video.getAttribute("src")){video.src=heroSlides[activeHeroSlide].src;video.load();}
   if(!resume){try{video.currentTime=0;}catch{}}
   heroLoading.classList.add("visible");
-  video.play().then(()=>{if(video===heroSlides[activeHeroSlide].video)heroPlayButton.hidden=true;}).catch(()=>{if(video===heroSlides[activeHeroSlide].video)showHeroPlayControl();});
+  video.play().then(()=>{if(video===heroSlides[activeHeroSlide].video)heroPlayButton.hidden=true;}).catch(()=>{if(video===heroSlides[activeHeroSlide].video){video.classList.remove("is-active");heroWrap.classList.remove("is-video-active");heroImage.setAttribute("aria-hidden","false");showHeroPlayControl();}});
 }
 function updateHeroSlide(index){
   clearHeroTimer();
   activeHeroSlide=(index+heroSlides.length)%heroSlides.length;
   const slide=heroSlides[activeHeroSlide];
   heroWrap.dataset.slide=String(activeHeroSlide);
-  heroWrap.classList.toggle("is-video-active",activeHeroSlide!==0);
-  heroImage.setAttribute("aria-hidden",String(activeHeroSlide!==0));
+  heroWrap.classList.toggle("is-video-active",activeHeroSlide!==0&&slide.video?.classList.contains("is-active"));
+  heroImage.setAttribute("aria-hidden",String(heroWrap.classList.contains("is-video-active")));
   [heroVideo,heroCommercial].forEach(video=>{
     const selected=video===slide.video;video.classList.toggle("is-active",selected);
-    if(!selected){video.pause();try{video.currentTime=0;}catch{}}
+    if(!selected){video.pause();video.classList.remove("is-active");try{video.currentTime=0;}catch{}}
   });
   document.querySelectorAll("[data-hero-slide]").forEach(dot=>{
     const selected=Number(dot.dataset.heroSlide)===activeHeroSlide;
@@ -295,7 +300,7 @@ function updateHeroSlide(index){
   heroLoading.classList.remove("visible");heroPlayButton.hidden=true;
   if(!slide.video){heroRemaining=HERO_IMAGE_DURATION;scheduleHeroAdvance(heroRemaining);return;}
   if(document.hidden)return;
-  playHeroVideo(slide.video);
+  showHeroPlayControl();scheduleHeroAdvance(HERO_IMAGE_DURATION);
 }
 function showHeroVideoError(video){
   if(video!==heroSlides[activeHeroSlide].video)return;
@@ -322,3 +327,5 @@ $("#hero-slide-previous").addEventListener("click",()=>updateHeroSlide(activeHer
 $("#hero-slide-next").addEventListener("click",()=>updateHeroSlide(activeHeroSlide+1));
 document.querySelectorAll("[data-hero-slide]").forEach(dot=>dot.addEventListener("click",()=>updateHeroSlide(Number(dot.dataset.heroSlide))));
 scheduleHeroAdvance(HERO_IMAGE_DURATION);
+const offlineBanner=$("#offline-banner"),updateConnection=()=>{if(offlineBanner)offlineBanner.hidden=navigator.onLine;};
+updateConnection();window.addEventListener("online",updateConnection);window.addEventListener("offline",updateConnection);

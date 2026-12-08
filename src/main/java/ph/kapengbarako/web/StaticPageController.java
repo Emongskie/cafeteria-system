@@ -21,8 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class StaticPageController {
     private static final List<String> VERSIONED_ASSETS = List.of("app.css", "app.js", "shop.css", "shop.js", "splash.css", "splash.js",
         "login.css", "login.js", "staff-login.css", "staff-login.js", "track.css", "track.js", "kapeng-barako-logo.png", "feedback-qr.png",
-        "icon.svg", "manifest.webmanifest", "pwa.js", "pwa-icon-192.png", "pwa-icon-512.png",
-        "pwa-icon-maskable-192.png", "pwa-icon-maskable-512.png");
+        "unregister-sw.js");
 
     @GetMapping(value = {"/", "/index.html"}, produces = MediaType.TEXT_HTML_VALUE)
     public ResponseEntity<byte[]> shop(@RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String etag) throws IOException {

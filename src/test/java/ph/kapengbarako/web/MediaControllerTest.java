@@ -27,6 +27,7 @@ class MediaControllerTest {
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertArrayEquals(content, response.getBody());
+        assertEquals("max-age=31536000, public, immutable", response.getHeaders().getCacheControl());
     }
 
     @Test void doesNotExposeAnOwnerPortraitThroughThePublicProductRoute() {
@@ -44,6 +45,15 @@ class MediaControllerTest {
         var response = controller.publicProductImage(4);
 
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+    }
+
+    @Test void keepsPrivateOwnerMediaOutOfBrowserCaches() {
+        when(files.get(12)).thenReturn(new MediaAsset("image/png", new byte[] {1, 2, 3}));
+
+        var response = controller.image(12);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals("no-store", response.getHeaders().getCacheControl());
     }
 
     @Test void doesNotServeMediaThatIsNotReferencedByAnAvailableProduct() {

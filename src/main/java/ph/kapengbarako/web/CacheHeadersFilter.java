@@ -20,7 +20,7 @@ public class CacheHeadersFilter extends OncePerRequestFilter {
         boolean api = path.startsWith("/api/");
         boolean html = path.equals("/") || path.endsWith(".html") || path.equals("/login");
         boolean serviceWorker = path.equals("/sw.js");
-        boolean staticAsset = path.matches(".*\\.(css|js|png|jpe?g|svg|webmanifest|ico)$");
+        boolean staticAsset = path.matches(".*\\.(css|js|png|jpe?g|webp|svg|ico|mp4)$");
         if (api || path.equals("/track.html")) response.setHeader("Cache-Control", "no-store, private");
         else if (html || serviceWorker) response.setHeader("Cache-Control", "no-cache, max-age=0, must-revalidate");
         else if (staticAsset && request.getParameter("v") != null)

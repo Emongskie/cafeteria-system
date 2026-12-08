@@ -3,22 +3,7 @@
   if (!splash) return;
 
   const params = new URLSearchParams(location.search);
-  const page = location.pathname;
-  const isHome = page === "/" || page === "/index.html";
-  const isStandalone = window.matchMedia?.("(display-mode: standalone)").matches
-    || window.navigator.standalone === true;
-  const isAndroidAppWindow = typeof window.KapengBarakoNative !== "undefined";
   let show = params.get("splash") === "1";
-
-  if (isHome && (isStandalone || isAndroidAppWindow)) {
-    try {
-      const key = "kapeng-barako-launch-splash-shown";
-      if (!sessionStorage.getItem(key)) {
-        sessionStorage.setItem(key, "1");
-        show = true;
-      }
-    } catch { show = true; }
-  }
   if (!show) return;
 
   splash.hidden = false;
